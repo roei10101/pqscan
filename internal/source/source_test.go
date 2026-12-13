@@ -29,7 +29,7 @@ func assertFindings(t *testing.T, file, src string, want ...string) {
 func TestMatch(t *testing.T) {
 	d := Detector{}
 	for path, want := range map[string]bool{
-		"main.go": true, "pkg/Tls.GO": true,
+		"main.go": true, "pkg/Tls.GO": true, "app.PY": true,
 		"nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
@@ -99,4 +99,43 @@ func TestScanFillsLocation(t *testing.T) {
 func TestCleanFileHasNoFindings(t *testing.T) {
 	src := "package x\n\nimport \"crypto/mlkem\"\n\nfunc f() { k, _ := mlkem.GenerateKey768(); _ = k }\n"
 	assertFindings(t, "x.go", src)
+}
+
+func TestPython(t *testing.T) {
+	src := `from cryptography.hazmat.primitives.asymmetric import rsa, ec, padding, dh
+import hashlib
+
+key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+old = rsa.generate_private_key(65537, 1024)
+k2 = RSA.generate(2048)
+ct = pub.encrypt(msg, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+sig = key.sign(data, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH), hashes.SHA256())
+shared = priv.exchange(ec.ECDH(), peer)
+eck = ec.generate_private_key(ec.SECP384R1())
+xk = X25519PrivateKey.generate()
+ed = Ed25519PrivateKey.generate()
+params = dh.generate_parameters(generator=2, key_size=2048)
+d = hashlib.md5(data).hexdigest()
+etag = hashlib.md5(body, usedforsecurity=False).hexdigest()
+h = hashlib.new("sha1")
+c = Cipher(algorithms.TripleDES(key), modes.CBC(iv))
+a = ARC4.new(key)
+fine = hashlib.sha256(data)
+`
+	assertFindings(t, "crypto_utils.py", src,
+		"4:PQC008:RSA-3072",
+		"5:PQC010:RSA-1024",
+		"6:PQC008:RSA-2048",
+		"7:PQC001:RSA-OAEP",
+		"8:PQC004:RSA-PSS",
+		"9:PQC002:ECDH",
+		"10:PQC009:EC",
+		"11:PQC002:ECDH X25519",
+		"12:PQC006:Ed25519",
+		"13:PQC003:DH-2048",
+		"14:PQC011:MD5",
+		"16:PQC011:SHA-1",
+		"17:PQC012:3DES",
+		"18:PQC012:RC4",
+	)
 }
