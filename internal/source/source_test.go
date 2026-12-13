@@ -29,7 +29,8 @@ func assertFindings(t *testing.T, file, src string, want ...string) {
 func TestMatch(t *testing.T) {
 	d := Detector{}
 	for path, want := range map[string]bool{
-		"main.go": true, "pkg/Tls.GO": true, "app.PY": true,
+		"main.go": true, "pkg/Tls.GO": true, "app.PY": true, "Svc.java": true,
+		"build.gradle.kts": true,
 		"nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
@@ -138,4 +139,43 @@ fine = hashlib.sha256(data)
 		"17:PQC012:3DES",
 		"18:PQC012:RC4",
 	)
+}
+
+func TestJVM(t *testing.T) {
+	src := `class Crypto {
+    void run() throws Exception {
+        KeyPairGenerator rsa = KeyPairGenerator.getInstance("RSA");
+        KeyPairGenerator ec = KeyPairGenerator.getInstance("EC");
+        KeyAgreement ka = KeyAgreement.getInstance("ECDH");
+        KeyAgreement xdh = KeyAgreement.getInstance("X25519");
+        KeyAgreement dh = KeyAgreement.getInstance("DiffieHellman");
+        Cipher c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        Cipher legacy = Cipher.getInstance("DESede/CBC/PKCS5Padding");
+        Signature s = Signature.getInstance("SHA256withECDSA");
+        Signature old = Signature.getInstance("SHA1withRSA");
+        Signature ed = Signature.getInstance("Ed25519");
+        MessageDigest md = MessageDigest.getInstance("SHA");
+        KeyPairGenerator pq = KeyPairGenerator.getInstance("ML-KEM");
+        Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
+    }
+}
+`
+	assertFindings(t, "Crypto.java", src,
+		"3:PQC008:RSA",
+		"4:PQC009:EC",
+		"5:PQC002:ECDH",
+		"6:PQC002:ECDH X25519",
+		"7:PQC003:DH",
+		"8:PQC001:RSA",
+		"9:PQC012:3DES",
+		"10:PQC005:ECDSA",
+		"11:PQC004:RSA",
+		"11:PQC011:SHA-1",
+		"12:PQC006:Ed25519",
+		"13:PQC011:SHA-1",
+	)
+}
+
+func TestKotlinUsesJVMRules(t *testing.T) {
+	assertFindings(t, "Keys.kt", `val kpg = KeyPairGenerator.getInstance("DSA")`, "1:PQC007:DSA")
 }
