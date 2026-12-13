@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-13
+
+### Added
+
+- Source detectors for Go, Python (pyca/cryptography, PyCryptodome, hashlib),
+  JVM languages (JCA) and JavaScript/TypeScript (Node crypto, Web Crypto).
+- TLS configuration checks for nginx, Apache httpd, HAProxy, OpenSSL and
+  `java.security`: classical-only group lists, static RSA key exchange and
+  broken ciphers.
+- Key material inspection: X.509 certificates, PKCS #1/#8/SEC 1 keys, OpenSSH
+  private keys and SSH public keys, including certificates valid past 2035.
+- Thirteen rules (PQC001-PQC013) with NIST post-quantum recommendations
+  (ML-KEM, ML-DSA, SLH-DSA).
+- Text, JSON and SARIF 2.1.0 output; `-fail-on` exit-code gating.
+- Inline suppressions with `pqscan:ignore [PQCnnn,...]`.
+
+[Unreleased]: https://github.com/roei10101/pqscan/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/roei10101/pqscan/releases/tag/v0.1.0
