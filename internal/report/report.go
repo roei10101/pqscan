@@ -23,8 +23,9 @@ type Format string
 
 // Supported formats.
 const (
-	FormatText Format = "text"
-	FormatJSON Format = "json"
+	FormatText  Format = "text"
+	FormatJSON  Format = "json"
+	FormatSARIF Format = "sarif"
 )
 
 // Write renders res in the given format.
@@ -34,8 +35,10 @@ func Write(w io.Writer, format Format, res scan.Result, meta Meta) error {
 		return Text(w, res)
 	case FormatJSON:
 		return JSON(w, res, meta)
+	case FormatSARIF:
+		return SARIF(w, res, meta)
 	}
-	return fmt.Errorf("unknown format %q (want text or json)", format)
+	return fmt.Errorf("unknown format %q (want text, json or sarif)", format)
 }
 
 // Text writes one block per finding followed by a summary line. Every value
