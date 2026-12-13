@@ -142,10 +142,11 @@ func inspectCertificate(cert *x509.Certificate) []finding.Finding {
 	if subject == "" {
 		subject = cert.Subject.String()
 	}
-	what := fmt.Sprintf("certificate %q (expires %s)", subject, cert.NotAfter.UTC().Format("2006-01-02"))
+	expiry := "expires " + cert.NotAfter.UTC().Format("2006-01-02")
 	if cert.NotAfter.After(disallowedAfter) {
-		what += ", valid past the NIST IR 8547 2035 cut-off,"
+		expiry += ", past the NIST IR 8547 2035 cut-off"
 	}
+	what := fmt.Sprintf("certificate %q (%s)", subject, expiry)
 
 	var out []finding.Finding
 	if cert.PublicKeyAlgorithm == x509.DSA {
