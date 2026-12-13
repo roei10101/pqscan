@@ -30,7 +30,7 @@ func TestMatch(t *testing.T) {
 	d := Detector{}
 	for path, want := range map[string]bool{
 		"main.go": true, "pkg/Tls.GO": true, "app.PY": true, "Svc.java": true,
-		"build.gradle.kts": true,
+		"build.gradle.kts": true, "web/app.tsx": true, "lib.mjs": true,
 		"nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
@@ -178,4 +178,34 @@ func TestJVM(t *testing.T) {
 
 func TestKotlinUsesJVMRules(t *testing.T) {
 	assertFindings(t, "Keys.kt", `val kpg = KeyPairGenerator.getInstance("DSA")`, "1:PQC007:DSA")
+}
+
+func TestJavaScript(t *testing.T) {
+	src := `import { generateKeyPairSync, createECDH, createHash, publicEncrypt } from "node:crypto";
+
+const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 4096 });
+const weak = generateKeyPairSync("rsa", { modulusLength: 1024 });
+const ec = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const x = generateKeyPairSync("x25519");
+const ecdh = createECDH("prime256v1");
+const ct = publicEncrypt(publicKey, Buffer.from("secret"));
+const etag = createHash("md5").update(body).digest("hex");
+const c = createCipheriv("des-ede3-cbc", key, iv);
+const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign"]);
+const w = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, pub, data);
+const ok = createHash("sha256");
+`
+	assertFindings(t, "keys.ts", src,
+		"3:PQC008:RSA",
+		"4:PQC008:RSA",
+		"4:PQC010:RSA-1024",
+		"5:PQC009:EC",
+		"6:PQC002:ECDH X25519",
+		"7:PQC002:ECDH",
+		"8:PQC001:RSA",
+		"9:PQC011:MD5",
+		"10:PQC012:3DES",
+		"11:PQC005:ECDSA",
+		"12:PQC001:RSA-OAEP",
+	)
 }
