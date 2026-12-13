@@ -1,0 +1,102 @@
+package source
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/roei10101/pqscan/internal/finding"
+)
+
+// summary renders findings as "line:rule:algorithm" so tests read as a list
+// of expectations.
+func summary(fs []finding.Finding) []string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = fmt.Sprintf("%d:%s:%s", f.Line, f.RuleID, f.Algorithm)
+	}
+	return out
+}
+
+func assertFindings(t *testing.T, file, src string, want ...string) {
+	t.Helper()
+	got := summary(Detector{}.Scan(file, []byte(src)))
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("%s findings:\n got: %q\nwant: %q", file, got, want)
+	}
+}
+
+func TestMatch(t *testing.T) {
+	d := Detector{}
+	for path, want := range map[string]bool{
+		"main.go": true, "pkg/Tls.GO": true,
+		"nginx.conf": false, "README.md": false, "Makefile": false,
+	} {
+		if got := d.Match(path); got != want {
+			t.Errorf("Match(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+func TestGo(t *testing.T) {
+	src := `package main
+
+func main() {
+	k, _ := rsa.GenerateKey(rand.Reader, 2048)
+	weak, _ := rsa.GenerateKey(rand.Reader, 1024)
+	dyn, _ := rsa.GenerateKey(rand.Reader, bits)
+	ct, _ := rsa.EncryptOAEP(sha256.New(), rand.Reader, &k.PublicKey, msg, nil)
+	sig, _ := rsa.SignPSS(rand.Reader, k, crypto.SHA256, digest, nil)
+	ek, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	x, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	p, _ := ecdh.P384().GenerateKey(rand.Reader)
+	h := md5.Sum(data)
+	s := sha1.New()
+	c, _ := des.NewTripleDESCipher(key)
+	r, _ := rc4.NewCipher(key)
+	cfg := &tls.Config{
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_GCM_SHA256},
+		CurvePreferences: []tls.CurveID{
+			tls.X25519,
+			tls.CurveP256,
+		},
+	}
+	pq := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519}}
+	safe := sha256.Sum256(data)
+}
+`
+	assertFindings(t, "main.go", src,
+		"4:PQC008:RSA-2048",
+		"5:PQC010:RSA-1024",
+		"6:PQC008:RSA",
+		"7:PQC001:RSA",
+		"8:PQC004:RSA",
+		"9:PQC005:ECDSA",
+		"10:PQC006:Ed25519",
+		"11:PQC002:ECDH X25519",
+		"12:PQC002:ECDH P384",
+		"13:PQC011:MD5",
+		"14:PQC011:SHA-1",
+		"15:PQC012:3DES",
+		"16:PQC012:RC4",
+		"18:PQC001:TLS RSA key exchange",
+		"19:PQC013:TLS classical groups",
+	)
+}
+
+func TestScanFillsLocation(t *testing.T) {
+	fs := Detector{}.Scan("pkg/x.go", []byte("package x\n\n\tvar h = md5.New()\n"))
+	if len(fs) != 1 {
+		t.Fatalf("got %d findings", len(fs))
+	}
+	f := fs[0]
+	if f.File != "pkg/x.go" || f.Line != 3 || f.Column != 10 || f.Snippet != "var h = md5.New()" {
+		t.Errorf("unexpected location %+v", f)
+	}
+}
+
+func TestCleanFileHasNoFindings(t *testing.T) {
+	src := "package x\n\nimport \"crypto/mlkem\"\n\nfunc f() { k, _ := mlkem.GenerateKey768(); _ = k }\n"
+	assertFindings(t, "x.go", src)
+}
