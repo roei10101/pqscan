@@ -1,1 +1,236 @@
 # pqscan
+
+[![CI](https://github.com/roei10101/pqscan/actions/workflows/ci.yml/badge.svg)](https://github.com/roei10101/pqscan/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+pqscan finds quantum-vulnerable cryptography in a codebase and tells you what
+to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
+JavaScript/TypeScript), TLS configuration (nginx, Apache httpd, HAProxy,
+OpenSSL, `java.security`), certificates, PEM keys and SSH keys. Every
+finding is mapped to the NIST post-quantum standards: ML-KEM
+([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) for key
+establishment, and ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final))
+or SLH-DSA ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)) for
+signatures.
+
+**Why now.** RSA, elliptic-curve and finite-field Diffie-Hellman all fall to
+Shor's algorithm. NIST IR 8547 sets the end date: these algorithms are
+disallowed after 2035. Key exchange is the urgent part, because traffic
+recorded today can be decrypted later ("harvest now, decrypt later"). The
+first migration step is an inventory of where classical crypto lives, and
+pqscan builds that inventory. It is a single static binary with no
+dependencies outside the Go standard library, and it writes SARIF that GitHub
+code scanning can ingest directly.
+
+```text
+$ pqscan examples/legacy-service
+HIGH      PQC013  nginx.conf:9:20
+                  X25519:prime256v1: nginx ssl_ecdh_curve offers only classical key exchange groups
+                  > ssl_ecdh_curve X25519:prime256v1;
+                  fix: Put X25519MLKEM768 first in the group list (supported by OpenSSL 3.5+ and Go 1.24+) and keep X25519 as a fallback for older clients.
+
+CRITICAL  PQC010  server.go:16:13
+                  RSA-1024: RSA modulus of 1024 bits is below the 2048-bit minimum
+                  > rk, err := rsa.GenerateKey(rand.Reader, 1024)
+                  fix: Move straight to the post-quantum replacement (ML-KEM or ML-DSA). If that is not yet possible, use at least 3072-bit RSA as a stopgap.
+
+HIGH      PQC013  server.go:33:3
+                  TLS classical groups: tls.Config.CurvePreferences lists only classical curves, disabling Go's default X25519MLKEM768
+                  > CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},
+                  fix: Put X25519MLKEM768 first in the group list (supported by OpenSSL 3.5+ and Go 1.24+) and keep X25519 as a fallback for older clients.
+...
+13 findings in 5 of 5 scanned files (2 critical, 7 high, 4 medium).
+```
+
+## Quick start
+
+```sh
+go install github.com/roei10101/pqscan/cmd/pqscan@latest
+pqscan .
+```
+
+Or build from a checkout:
+
+```sh
+git clone https://github.com/roei10101/pqscan
+cd pqscan
+make build
+./pqscan examples/legacy-service
+```
+
+## Usage
+
+```text
+pqscan [flags] [path ...]
+```
+
+Paths can be directories or single files and default to the current
+directory.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-format` | `text` | `text`, `json` or `sarif` |
+| `-o file` | stdout | Write the report to a file |
+| `-fail-on severity` | `none` | Exit 1 if any finding is at or above this severity |
+| `-min-severity severity` | `info` | Leave out findings below this severity |
+| `-exclude glob` | | Skip matching files or directories; repeatable and comma-separated |
+| `-max-file-size bytes` | `2097152` | Skip larger files (`0` for no limit) |
+| `-list-rules` | | Print the rule catalog |
+| `-version` | | Print the version |
+
+Exit status: `0` when no finding reaches `-fail-on`, `1` when one does, `2`
+on a usage or I/O error.
+
+### In GitHub Actions
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@v7
+  - uses: actions/setup-go@v7
+    with:
+      go-version: stable
+  - run: go install github.com/roei10101/pqscan/cmd/pqscan@latest
+  - run: pqscan -format sarif -o pqscan.sarif .
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: pqscan.sarif
+      category: pqscan
+  # Optional gate: fail the job on high or critical findings.
+  - run: pqscan -fail-on high .
+```
+
+Findings then appear under **Security → Code scanning** with the same
+severity labels as the CLI. Every rule carries a `security-severity` score.
+
+### Suppressing a finding
+
+Add `pqscan:ignore` on the line, or on a comment-only line directly above it.
+Name rule IDs to suppress only those rules:
+
+```go
+h := sha1.Sum(body) // pqscan:ignore PQC011 -- Git object IDs are defined as SHA-1
+```
+
+```python
+# pqscan:ignore PQC001,PQC008 -- partner API only accepts RSA-OAEP until 2027
+ct = partner_key.encrypt(secret, padding.OAEP(...))
+```
+
+## Rules
+
+| ID | Severity | Name | Detects |
+| --- | --- | --- | --- |
+| PQC001 | high | rsa-key-transport | RSA encryption, RSA key transport, static-RSA TLS cipher suites |
+| PQC002 | high | ecdh-key-agreement | ECDH, X25519, X448, ECIES |
+| PQC003 | high | ffdh-key-agreement | Finite-field Diffie-Hellman |
+| PQC004 | medium | rsa-signature | RSA PKCS #1 v1.5 and PSS signatures |
+| PQC005 | medium | ecdsa-signature | ECDSA signatures |
+| PQC006 | medium | eddsa-signature | Ed25519 and Ed448 |
+| PQC007 | high | dsa-signature | DSA, which FIPS 186-5 no longer approves for signing |
+| PQC008 | medium | rsa-key | RSA keys and certificates when the key's use is unknown |
+| PQC009 | medium | ec-key | Elliptic-curve keys and certificates when the key's use is unknown |
+| PQC010 | critical | weak-key-size | RSA or DH moduli under 2048 bits |
+| PQC011 | high | weak-hash | MD5 and SHA-1, including in certificate signatures |
+| PQC012 | critical | weak-cipher | DES, 3DES, RC4, NULL and export-grade ciphers |
+| PQC013 | high | tls-classical-groups | TLS group lists with no ML-KEM hybrid |
+
+**Severity model.** Key establishment ranks above signatures. Recorded
+ciphertext is exposed to harvest-now-decrypt-later today. A signature can only
+be forged once a quantum computer exists at the time it is verified. Breaks
+that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
+`critical` or `high`, whatever the quantum timeline.
+
+## What is scanned
+
+| Input | Files | What pqscan reads |
+| --- | --- | --- |
+| Go | `*.go` | `crypto/rsa`, `ecdsa`, `ed25519`, `ecdh`, `dsa`, `x/crypto/curve25519`, legacy hashes and ciphers, `tls.Config.CurvePreferences`, `TLS_RSA_*` suites |
+| Python | `*.py` | pyca/cryptography, PyCryptodome, `hashlib` (calls with `usedforsecurity=False` are skipped) |
+| JVM | `*.java`, `*.kt`, `*.kts`, `*.scala`, `*.groovy` | JCA `KeyPairGenerator`, `KeyAgreement`, `Cipher`, `Signature`, `MessageDigest` |
+| JS/TS | `*.js`, `*.mjs`, `*.cjs`, `*.jsx`, `*.ts`, `*.mts`, `*.cts`, `*.tsx` | Node `crypto` and Web Crypto algorithm identifiers |
+| TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
+| Keys | `*.pem`, `*.crt`, `*.cer`, `*.key`, `*.pub`, `authorized_keys` | X.509 certificates, PKCS #1/#8/SEC 1 keys, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys |
+
+By default pqscan skips VCS metadata, dependency and build directories
+(`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `target`, …),
+binary files and files over 2 MiB. It does not follow symbolic links.
+
+## How it works
+
+```text
+             ┌────────────┐   files    ┌───────────────────────────────┐
+ paths ────▶ │ walk       │ ─────────▶ │ scan (worker pool)            │
+             │ skip dirs, │            │  ├─ source  regex over APIs   │
+             │ excludes,  │            │  ├─ config  directive parser  │
+             │ size limit │            │  └─ keys    crypto/x509, SSH  │
+             └────────────┘            │ suppressions, min severity    │
+                                       └──────────────┬────────────────┘
+                                                      │ findings (sorted)
+                                       ┌──────────────▼────────────────┐
+                                       │ report  text │ JSON │ SARIF   │
+                                       └───────────────────────────────┘
+```
+
+- `internal/walk` lists files deterministically.
+- `internal/scan` sends each file to the detectors whose `Match` accepts it.
+- `internal/source` holds one rule table per language. Each rule pairs a
+  regular expression with a function that turns the match into findings and
+  can drop it, for example when a literal RSA size is strong. Patterns run
+  over the whole file, so a match can span lines (a multi-line
+  `CurvePreferences` list, say).
+- `internal/config` extracts directive values and judges group and cipher
+  lists.
+- `internal/keys` parses key material with `crypto/x509` and a small reader
+  for the SSH wire format.
+- `internal/finding` owns the rule catalog: severities, rationale and the
+  recommended replacement, shared by every output format.
+
+## Design decisions and trade-offs
+
+- **Lexical, not type-aware.** Patterns are anchored on package or class
+  names (`rsa.GenerateKey`, `KeyAgreement.getInstance("X25519")`). That keeps
+  pqscan fast, language-agnostic and free of build requirements: it scans a
+  repository that does not compile. The cost is that aliased imports and
+  algorithms chosen at run time are missed. pqscan is an inventory tool, not
+  a proof of absence.
+- **Library defaults are trusted.** `ssl_ecdh_curve auto`, OpenSSL
+  `Groups = DEFAULT` and a nil `CurvePreferences` are not flagged. OpenSSL 3.5
+  and Go 1.24 already default to X25519MLKEM768, and pinning the defaults
+  would make pqscan nag about configs that are already correct. An explicit
+  list without a hybrid *is* flagged, because it switches that default off.
+- **Cipher keywords are not expanded.** `HIGH` or `ALL` would need the exact
+  OpenSSL version's expansion tables. Only explicitly named suites are judged.
+- **Gating is opt-in.** `-fail-on` defaults to `none`, so a first run on a
+  large codebase reports instead of failing a pipeline.
+- **No dependencies.** Standard library only. A security tool should not
+  bring its own supply-chain risk.
+- **No private keys in the repository.** Test keys are generated at test time.
+  The example certificate's key was discarded when it was created.
+
+## Limitations and roadmap
+
+- Live TLS endpoint probing (negotiated group and certificate chain) is not
+  implemented yet.
+- C/C++ (OpenSSL API), Rust, C# and Ruby sources are not scanned yet.
+- DER-encoded certificates and PKCS #12 keystores are not read.
+- Encrypted PKCS #8 keys (`ENCRYPTED PRIVATE KEY`) cannot be classified
+  without the passphrase.
+
+Planned work is tracked in [issues](https://github.com/roei10101/pqscan/issues).
+
+## Standards referenced
+
+- FIPS 203, *Module-Lattice-Based Key-Encapsulation Mechanism Standard* (ML-KEM), August 2024
+- FIPS 204, *Module-Lattice-Based Digital Signature Standard* (ML-DSA), August 2024
+- FIPS 205, *Stateless Hash-Based Digital Signature Standard* (SLH-DSA), August 2024
+- NIST IR 8547, *Transition to Post-Quantum Cryptography Standards*
+- SARIF 2.1.0 (OASIS)
+
+## License
+
+[MIT](LICENSE)
