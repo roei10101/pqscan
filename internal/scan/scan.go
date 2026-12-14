@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +29,20 @@ type Detector interface {
 	Match(path string) bool
 	// Scan returns findings for one file. display is the path to report.
 	Scan(display string, content []byte) []finding.Finding
+}
+
+// BinaryDetector is implemented by detectors that also understand binary
+// files, such as DER certificates. Other detectors never see a file that
+// looks binary.
+type BinaryDetector interface {
+	Detector
+	// ScansBinary reports whether binary content should be passed to Scan.
+	ScansBinary() bool
+}
+
+func scansBinary(d Detector) bool {
+	b, ok := d.(BinaryDetector)
+	return ok && b.ScansBinary()
 }
 
 // DefaultDetectors returns the built-in detectors.
@@ -133,8 +148,12 @@ func scanFile(f walk.File, detectors []Detector, minSeverity finding.Severity) (
 	if err != nil {
 		return nil, false, err
 	}
-	if bytes.IndexByte(content[:min(len(content), binarySniffLen)], 0) >= 0 {
-		return nil, false, nil
+	binary := bytes.IndexByte(content[:min(len(content), binarySniffLen)], 0) >= 0
+	if binary {
+		matched = slices.DeleteFunc(matched, func(d Detector) bool { return !scansBinary(d) })
+		if len(matched) == 0 {
+			return nil, false, nil
+		}
 	}
 
 	var out []finding.Finding
@@ -144,11 +163,14 @@ func scanFile(f walk.File, detectors []Detector, minSeverity finding.Severity) (
 			if fd.Severity < minSeverity {
 				continue
 			}
-			if idx == nil {
-				idx = textpos.New(content)
-			}
-			if suppressed(idx, fd) {
-				continue
+			// A binary file has no lines to carry an ignore comment.
+			if !binary {
+				if idx == nil {
+					idx = textpos.New(content)
+				}
+				if suppressed(idx, fd) {
+					continue
+				}
 			}
 			out = append(out, fd)
 		}

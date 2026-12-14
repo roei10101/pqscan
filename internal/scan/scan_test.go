@@ -121,3 +121,35 @@ func TestUnreadableFileIsAWarning(t *testing.T) {
 		t.Errorf("warnings = %q", res.Warnings)
 	}
 }
+
+// binaryAware stands in for a detector that reads binary formats.
+type binaryAware struct{ binary bool }
+
+func (binaryAware) Name() string           { return "fake" }
+func (binaryAware) Match(path string) bool { return strings.HasSuffix(path, ".bin") }
+func (d binaryAware) ScansBinary() bool    { return d.binary }
+func (binaryAware) Scan(display string, _ []byte) []finding.Finding {
+	f := finding.New(finding.RuleRSAKey, "RSA", "binary blob")
+	f.File, f.Line, f.Column = display, 1, 1
+	return []finding.Finding{f}
+}
+
+func TestBinaryFilesOnlyReachDetectorsThatOptIn(t *testing.T) {
+	root := writeTree(t, map[string]string{"blob.bin": "\x30\x82\x00\x00pqscan:ignore"})
+	for _, c := range []struct {
+		binary bool
+		want   string
+	}{
+		{false, ""},
+		// The ignore marker inside binary data is not a comment.
+		{true, "blob.bin:1:PQC008\n"},
+	} {
+		res, err := Run([]string{root}, Options{Detectors: []Detector{binaryAware{binary: c.binary}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := summary(res.Findings); got != c.want {
+			t.Errorf("ScansBinary=%v: findings %q, want %q", c.binary, got, c.want)
+		}
+	}
+}
