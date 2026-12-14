@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- DER-encoded certificates (including chains written back to back) and
+  keys in `*.der`, `*.cer`, `*.crt` and `*.key` files. Detectors can now opt
+  in to binary files; the others still skip them (#8).
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

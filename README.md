@@ -155,7 +155,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | JVM | `*.java`, `*.kt`, `*.kts`, `*.scala`, `*.groovy` | JCA `KeyPairGenerator`, `KeyAgreement`, `Cipher`, `Signature`, `MessageDigest` |
 | JS/TS | `*.js`, `*.mjs`, `*.cjs`, `*.jsx`, `*.ts`, `*.mts`, `*.cts`, `*.tsx` | Node `crypto` and Web Crypto algorithm identifiers |
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
-| Keys | `*.pem`, `*.crt`, `*.cer`, `*.key`, `*.pub`, `authorized_keys` | X.509 certificates, PKCS #1/#8/SEC 1 keys, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys |
+| Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys |
 
 By default pqscan skips VCS metadata, dependency and build directories
 (`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `target`, …),
@@ -218,7 +218,7 @@ binary files and files over 2 MiB. It does not follow symbolic links.
 - Live TLS endpoint probing (negotiated group and certificate chain) is not
   implemented yet.
 - C/C++ (OpenSSL API), Rust, C# and Ruby sources are not scanned yet.
-- DER-encoded certificates and PKCS #12 keystores are not read.
+- PKCS #12 (`*.p12`, `*.pfx`) and JKS keystores are not read yet (#8).
 - Encrypted PKCS #8 keys (`ENCRYPTED PRIVATE KEY`) cannot be classified
   without the passphrase.
 
