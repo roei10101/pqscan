@@ -1,6 +1,6 @@
-// Package keys inspects key material and certificates: PEM-encoded X.509
-// certificates, public and private keys, OpenSSH private keys and OpenSSH
-// public key lines (authorized_keys, *.pub).
+// Package keys inspects key material and certificates: PEM- and
+// DER-encoded X.509 certificates, public and private keys, OpenSSH
+// private keys and OpenSSH public key lines (authorized_keys, *.pub).
 package keys
 
 import (
@@ -22,7 +22,7 @@ import (
 	"github.com/roei10101/pqscan/internal/textpos"
 )
 
-var keyExts = map[string]bool{".pem": true, ".crt": true, ".cer": true, ".key": true, ".pub": true}
+var keyExts = map[string]bool{".pem": true, ".crt": true, ".cer": true, ".der": true, ".key": true, ".pub": true}
 
 // Detector scans key and certificate files.
 type Detector struct{}
@@ -35,6 +35,10 @@ func (Detector) Match(path string) bool {
 	base := strings.ToLower(filepath.Base(path))
 	return keyExts[filepath.Ext(base)] || base == "authorized_keys" || base == "authorized_keys2"
 }
+
+// ScansBinary opts in to binary files: DER certificates and keys are
+// binary, and they are exactly what this detector looks for.
+func (Detector) ScansBinary() bool { return true }
 
 // minRSABits is the smallest RSA modulus with 112 bits of classical security.
 const minRSABits = 2048
@@ -51,6 +55,17 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 		f.File = display
 		f.Line, f.Column = idx.Pos(offset)
 		out = append(out, f)
+	}
+
+	// A text file can start with "0" (0x30) too, so only take the DER
+	// path when the parsers agree; otherwise fall through to PEM.
+	if isDER(content) {
+		if fs := inspectDER(content); len(fs) > 0 {
+			for _, f := range fs {
+				emit(0, f)
+			}
+			return out
+		}
 	}
 
 	for off := 0; off < len(content); {
@@ -80,6 +95,61 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
+}
+
+// isDER reports whether content looks like a single DER structure: an
+// ASN.1 SEQUENCE whose encoded length covers the whole file. PEM and
+// text never pass, so only real DER reaches the x509 parsers.
+func isDER(content []byte) bool {
+	if len(content) < 2 || content[0] != 0x30 {
+		return false
+	}
+	n, hdr := int(content[1]), 2
+	if n&0x80 != 0 {
+		size := n & 0x7f
+		if size == 0 || size > 4 || len(content) < 2+size {
+			return false
+		}
+		n = 0
+		for _, b := range content[2 : 2+size] {
+			n = n<<8 | int(b)
+		}
+		hdr += size
+	}
+	// x509.ParseCertificates accepts certificates back to back, so
+	// allow the first one to be followed by more.
+	return hdr+n <= len(content)
+}
+
+// inspectDER classifies a DER file. The format carries no label, so it
+// tries certificates first and then each key encoding in turn.
+func inspectDER(der []byte) []finding.Finding {
+	if certs, err := x509.ParseCertificates(der); err == nil {
+		var out []finding.Finding
+		for _, c := range certs {
+			out = append(out, inspectCertificate(c)...)
+		}
+		return out
+	}
+	if pub, err := x509.ParsePKIXPublicKey(der); err == nil {
+		return publicKeyFinding(pub, "public key")
+	}
+	if key, err := x509.ParsePKCS8PrivateKey(der); err == nil {
+		if signer, ok := key.(interface{ Public() crypto.PublicKey }); ok {
+			return publicKeyFinding(signer.Public(), "private key")
+		}
+		return nil
+	}
+	if key, err := x509.ParsePKCS1PrivateKey(der); err == nil {
+		return publicKeyFinding(&key.PublicKey, "private key")
+	}
+	if key, err := x509.ParseECPrivateKey(der); err == nil {
+		return publicKeyFinding(&key.PublicKey, "private key")
+	}
+	if pub, err := x509.ParsePKCS1PublicKey(der); err == nil {
+		return publicKeyFinding(pub, "public key")
+	}
+	return nil
 }
 
 func inspectPEM(block *pem.Block) []finding.Finding {

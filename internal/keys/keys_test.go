@@ -225,3 +225,60 @@ func TestOpenSSHPrivateKey(t *testing.T) {
 	check(t, "truncated.key", pemBlock("OPENSSH PRIVATE KEY", body[:20]), "")
 	check(t, "wrong-magic.key", pemBlock("OPENSSH PRIVATE KEY", []byte("nope")), "")
 }
+
+func derOf(t *testing.T, pemText string) string {
+	t.Helper()
+	block, _ := pem.Decode([]byte(pemText))
+	if block == nil {
+		t.Fatal("no PEM block")
+	}
+	return string(block.Bytes)
+}
+
+func TestDERCertificates(t *testing.T) {
+	strong, weak := rsaKeys(t)
+	leaf := derOf(t, selfSigned(t, weak, "legacy", time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), x509.SHA1WithRSA))
+	root := derOf(t, selfSigned(t, strong, "Example Root CA", time.Date(2040, 1, 1, 0, 0, 0, 0, time.UTC), x509.SHA256WithRSA))
+
+	check(t, "legacy.der", leaf, "1:PQC010:RSA-1024\n1:PQC011:SHA-1\n")
+	// Java tooling writes chains as certificates back to back.
+	check(t, "chain.cer", leaf+root, "1:PQC010:RSA-1024\n1:PQC011:SHA-1\n1:PQC008:RSA-2048\n")
+}
+
+func TestDERKeys(t *testing.T) {
+	strong, _ := rsaKeys(t)
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(ec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spki, err := x509.MarshalPKIXPublicKey(&strong.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, "client.key", string(pkcs8), "1:PQC009:EC P-256\n")
+	check(t, "server.der", string(spki), "1:PQC008:RSA-2048\n")
+	check(t, "legacy.der", string(x509.MarshalPKCS1PrivateKey(strong)), "1:PQC008:RSA-2048\n")
+}
+
+func TestDERLookalikesFallBackToPEM(t *testing.T) {
+	strong, _ := rsaKeys(t)
+	cert := selfSigned(t, strong, "svc", time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), x509.SHA256WithRSA)
+	// Starts with "0" (0x30) followed by a plausible length byte.
+	text := "0a comment line that happens to start with a zero\n" + cert
+	check(t, "bundle.pem", text, "2:PQC008:RSA-2048\n")
+	check(t, "junk.der", "\x30\x03\x01\x02\x03", "")
+	check(t, "empty.der", "", "")
+}
+
+func TestDetectorScansBinary(t *testing.T) {
+	if !(Detector{}).ScansBinary() {
+		t.Error("keys detector must opt in to binary files for DER")
+	}
+	if !(Detector{}).Match("certs/ca.der") {
+		t.Error("*.der files are not matched")
+	}
+}
