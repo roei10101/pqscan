@@ -1,6 +1,7 @@
 # pqscan
 
 [![CI](https://github.com/roei10101/pqscan/actions/workflows/ci.yml/badge.svg)](https://github.com/roei10101/pqscan/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/roei10101/pqscan)](https://github.com/roei10101/pqscan/releases/latest)
 [![Go](https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
