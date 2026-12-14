@@ -1,11 +1,19 @@
 package scan
 
 import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/roei10101/pqscan/internal/finding"
 	"github.com/roei10101/pqscan/internal/walk"
@@ -151,5 +159,33 @@ func TestBinaryFilesOnlyReachDetectorsThatOptIn(t *testing.T) {
 		if got := summary(res.Findings); got != c.want {
 			t.Errorf("ScansBinary=%v: findings %q, want %q", c.binary, got, c.want)
 		}
+	}
+}
+
+func TestDERCertificateEndToEnd(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "svc"},
+		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(der, []byte{0}) {
+		t.Fatal("test certificate has no NUL byte, so it would not exercise the binary path")
+	}
+	root := writeTree(t, map[string]string{"certs/svc.der": string(der)})
+	res, err := Run([]string{root}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := summary(res.Findings); got != "certs/svc.der:1:PQC009\n" {
+		t.Errorf("findings %q", got)
 	}
 }
