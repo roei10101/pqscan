@@ -75,9 +75,9 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 			value := unquote(string(content[loc[2]:loc[3]]))
 			var fs []finding.Finding
 			if d.kind == groupList {
-				fs = checkGroups(d.name, value)
+				fs = CheckGroups(d.name, value)
 			} else {
-				fs = checkCiphers(d.name, value)
+				fs = CheckCiphers(d.name, value)
 			}
 			for _, f := range fs {
 				f.File, f.Line, f.Column = display, line, col
@@ -112,10 +112,12 @@ func split(v string) []string {
 	return out
 }
 
-// checkGroups reports a group list that contains no ML-KEM hybrid. Values
+// CheckGroups reports a group list that contains no ML-KEM hybrid. Values
 // that defer to the library default ("auto", "DEFAULT") are left alone,
 // because recent OpenSSL and Go defaults already include X25519MLKEM768.
-func checkGroups(directive, value string) []finding.Finding {
+// The list may be separated by colons, commas or spaces. directive names
+// the setting in the finding's message.
+func CheckGroups(directive, value string) []finding.Finding {
 	groups := split(value)
 	if len(groups) == 0 {
 		return nil
@@ -134,10 +136,10 @@ func checkGroups(directive, value string) []finding.Finding {
 // use static RSA key exchange.
 var opensslRSAKex = regexp.MustCompile(`^(?:AES\d*|CAMELLIA\d*|ARIA\d*|SEED|IDEA)-`)
 
-// checkCiphers reports suites with static RSA key exchange and broken
-// ciphers. Exclusions (!x, -x) are skipped. Keyword expansions such as HIGH
+// CheckCiphers reports suites with static RSA key exchange and broken
+// ciphers in an OpenSSL-style cipher list. Exclusions (!x, -x) are skipped. Keyword expansions such as HIGH
 // are not resolved, so this only sees suites named explicitly.
-func checkCiphers(directive, value string) []finding.Finding {
+func CheckCiphers(directive, value string) []finding.Finding {
 	var rsaKex, weak []string
 	for _, tok := range split(value) {
 		if strings.HasPrefix(tok, "!") || strings.HasPrefix(tok, "-") {

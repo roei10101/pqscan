@@ -87,7 +87,7 @@ Groups = x25519:secp256r1
 }
 
 func TestCipherListTruncates(t *testing.T) {
-	fs := checkCiphers("x", "AES128-SHA:AES256-SHA:CAMELLIA128-SHA:SEED-SHA:TLS_RSA_WITH_AES_128_CBC_SHA")
+	fs := CheckCiphers("x", "AES128-SHA:AES256-SHA:CAMELLIA128-SHA:SEED-SHA:TLS_RSA_WITH_AES_128_CBC_SHA")
 	if len(fs) != 1 || fs[0].Algorithm != "AES128-SHA, AES256-SHA, CAMELLIA128-SHA, …" {
 		t.Errorf("got %+v", fs)
 	}
