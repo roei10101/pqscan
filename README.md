@@ -7,7 +7,7 @@
 
 pqscan finds quantum-vulnerable cryptography in a codebase and tells you what
 to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
-JavaScript/TypeScript), TLS configuration (nginx, Apache httpd, HAProxy,
+JavaScript/TypeScript, C/C++ using OpenSSL), TLS configuration (nginx, Apache httpd, HAProxy,
 OpenSSL, `java.security`), certificates, PEM keys and SSH keys. Every
 finding is mapped to the NIST post-quantum standards: ML-KEM
 ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) for key
@@ -154,6 +154,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | Python | `*.py` | pyca/cryptography, PyCryptodome, `hashlib` (calls with `usedforsecurity=False` are skipped) |
 | JVM | `*.java`, `*.kt`, `*.kts`, `*.scala`, `*.groovy` | JCA `KeyPairGenerator`, `KeyAgreement`, `Cipher`, `Signature`, `MessageDigest` |
 | JS/TS | `*.js`, `*.mjs`, `*.cjs`, `*.jsx`, `*.ts`, `*.mts`, `*.cts`, `*.tsx` | Node `crypto` and Web Crypto algorithm identifiers |
+| C/C++ | `*.c`, `*.h`, `*.cc`, `*.cpp`, `*.cxx`, `*.hh`, `*.hpp`, `*.hxx` | OpenSSL key generation (`RSA_generate_key_ex`, `EVP_PKEY_CTX_new_id`, `EVP_PKEY_CTX_new_from_name`, …), `SSL_CTX_set1_groups_list` and `SSL_CTX_set_cipher_list` literals, `EVP_md5`/`EVP_sha1`/`EVP_des_*`/`EVP_rc4` |
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys |
 

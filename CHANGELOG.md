@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DER-encoded certificates (including chains written back to back) and
   keys in `*.der`, `*.cer`, `*.crt` and `*.key` files. Detectors can now opt
   in to binary files; the others still skip them (#8).
+- C and C++ sources that call OpenSSL directly: RSA, EC, X25519, Ed25519,
+  DH and DSA key generation (with literal modulus sizes), TLS group and
+  cipher lists passed to `SSL_CTX_set1_groups_list` and
+  `SSL_CTX_set_cipher_list`, and the legacy `EVP_md5`, `EVP_sha1`,
+  `EVP_des_*` and `EVP_rc4` algorithms (#7).
 
 ## [0.1.0] - 2026-12-13
 
