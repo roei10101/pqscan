@@ -118,6 +118,25 @@ func init() {
 				return config.CheckCiphers(m[1], m[2])
 			},
 		},
+		rule{
+			// EVP_md5() etc. The trailing \( keeps wrappers such as
+			// EVP_md5_wrapper out, and \b keeps my_EVP_md5 out.
+			re: regexp.MustCompile(`\bEVP_(md5|md5_sha1|sha1|des_\w+|rc4\w*)\(`),
+			build: func(m []string) []finding.Finding {
+				name := strings.ToLower(m[1])
+				switch {
+				case name == "sha1":
+					return []finding.Finding{weakHash("sha1")}
+				case strings.HasPrefix(name, "md5"):
+					return []finding.Finding{weakHash("md5")}
+				case strings.HasPrefix(name, "des_ede"):
+					return []finding.Finding{weakCipher("des3")}
+				case strings.HasPrefix(name, "rc4"):
+					return []finding.Finding{weakCipher("rc4")}
+				}
+				return []finding.Finding{weakCipher("des")}
+			},
+		},
 		simple(`\bEC_KEY_new_by_curve_name\(`, finding.RuleECKey, "EC", "elliptic-curve key (legacy EC_KEY API)"),
 		simple(`\bRSA_public_encrypt\(`, finding.RuleRSAKeyTransport, "RSA", "RSA encryption"),
 		simple(`\bECDSA_(?:do_)?sign\(`, finding.RuleECDSA, "ECDSA", "ECDSA signature"),

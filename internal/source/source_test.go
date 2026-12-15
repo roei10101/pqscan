@@ -271,3 +271,29 @@ func TestCOpenSSLTLSLists(t *testing.T) {
 		"6:PQC012:DES-CBC3-SHA",
 	)
 }
+
+func TestCOpenSSLLegacyAlgorithms(t *testing.T) {
+	src := `const EVP_MD *a = EVP_md5();
+const EVP_MD *b = EVP_sha1();
+const EVP_MD *c = EVP_md5_sha1();
+const EVP_CIPHER *d = EVP_des_ede3_cbc();
+const EVP_CIPHER *e = EVP_des_cbc();
+const EVP_CIPHER *f = EVP_rc4();
+const EVP_CIPHER *g = EVP_rc4_hmac_md5();
+/* EVP_md5() is only used for the legacy cache key */
+const EVP_MD *h = my_EVP_md5_wrapper();
+const EVP_MD *i = EVP_md5_wrapper();
+const EVP_MD *j = EVP_sha256();
+const EVP_CIPHER *k = EVP_aes_256_gcm();
+`
+	assertFindings(t, "digest.c", src,
+		"1:PQC011:MD5",
+		"2:PQC011:SHA-1",
+		"3:PQC011:MD5",
+		"4:PQC012:3DES",
+		"5:PQC012:DES",
+		"6:PQC012:RC4",
+		"7:PQC012:RC4",
+		"8:PQC011:MD5",
+	)
+}
