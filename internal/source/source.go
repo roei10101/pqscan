@@ -27,6 +27,7 @@ const (
 	Python     Language = "python"
 	JVM        Language = "jvm"
 	JavaScript Language = "javascript"
+	C          Language = "c"
 )
 
 var extensions = map[string]Language{}

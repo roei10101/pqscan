@@ -31,6 +31,7 @@ func TestMatch(t *testing.T) {
 	for path, want := range map[string]bool{
 		"main.go": true, "pkg/Tls.GO": true, "app.PY": true, "Svc.java": true,
 		"build.gradle.kts": true, "web/app.tsx": true, "lib.mjs": true,
+		"ssl/t1_lib.c": true, "include/tls.h": true, "src/Session.CPP": true, "core.hpp": true,
 		"nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
@@ -207,5 +208,48 @@ const ok = createHash("sha256");
 		"10:PQC012:3DES",
 		"11:PQC005:ECDSA",
 		"12:PQC001:RSA-OAEP",
+	)
+}
+
+func TestCOpenSSLKeys(t *testing.T) {
+	src := `#include <openssl/evp.h>
+
+int make_keys(void) {
+    RSA_generate_key_ex(rsa, 3072, e, NULL);
+    RSA_generate_key_ex(rsa, 1024, e, NULL);
+    RSA *old = RSA_generate_key(bits, RSA_F4, NULL, NULL);
+    EVP_PKEY *k = EVP_RSA_gen(2048);
+    EVP_PKEY_CTX *rctx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL);
+    EVP_PKEY_CTX_set_rsa_keygen_bits(rctx, 4096);
+    EVP_PKEY_CTX_set_rsa_keygen_bits(rctx, 512);
+    EVP_PKEY_CTX *ectx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);
+    EVP_PKEY_CTX *xctx = EVP_PKEY_CTX_new_id(EVP_PKEY_X25519, NULL);
+    EVP_PKEY_CTX *dctx = EVP_PKEY_CTX_new_id(EVP_PKEY_DH, NULL);
+    EVP_PKEY_CTX *nctx = EVP_PKEY_CTX_new_from_name(libctx, "ED25519", NULL);
+    EVP_PKEY *dsa = EVP_PKEY_Q_keygen(libctx, NULL, "DSA");
+    DH_generate_parameters_ex(dh, 1536, DH_GENERATOR_2, NULL);
+    EC_KEY *eck = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
+    EVP_PKEY_CTX *pq = EVP_PKEY_CTX_new_from_name(libctx, "ML-KEM-768", NULL);
+    RSA_public_encrypt(len, in, out, rsa, RSA_PKCS1_OAEP_PADDING);
+    ECDSA_do_sign(digest, 32, eck);
+    return 0;
+}
+`
+	assertFindings(t, "keys.c", src,
+		"4:PQC008:RSA-3072",
+		"5:PQC010:RSA-1024",
+		"6:PQC008:RSA",
+		"7:PQC008:RSA-2048",
+		"8:PQC008:RSA",
+		"10:PQC010:RSA-512",
+		"11:PQC009:EC",
+		"12:PQC002:ECDH X25519",
+		"13:PQC003:DH",
+		"14:PQC006:Ed25519",
+		"15:PQC007:DSA",
+		"16:PQC010:DH-1536",
+		"17:PQC009:EC",
+		"19:PQC001:RSA",
+		"20:PQC005:ECDSA",
 	)
 }
