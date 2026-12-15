@@ -253,3 +253,21 @@ int make_keys(void) {
 		"20:PQC005:ECDSA",
 	)
 }
+
+func TestCOpenSSLTLSLists(t *testing.T) {
+	src := `void configure(SSL_CTX *ctx, SSL *ssl) {
+    SSL_CTX_set1_groups_list(ctx, "X25519:P-256:P-384");
+    SSL_set1_curves_list(ssl, "prime256v1");
+    SSL_CTX_set1_groups_list(ctx, "X25519MLKEM768:X25519");
+    SSL_CTX_set1_groups_list(ctx, groups_from_config);
+    SSL_CTX_set_cipher_list(ctx, "ECDHE-RSA-AES128-GCM-SHA256:AES256-SHA:DES-CBC3-SHA");
+    SSL_CTX_set_cipher_list(ctx, "ECDHE-ECDSA-AES256-GCM-SHA384:!aNULL");
+}
+`
+	assertFindings(t, "tls.cc", src,
+		"2:PQC013:X25519:P-256:P-384",
+		"3:PQC013:prime256v1",
+		"6:PQC001:AES256-SHA",
+		"6:PQC012:DES-CBC3-SHA",
+	)
+}

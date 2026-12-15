@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/roei10101/pqscan/internal/config"
 	"github.com/roei10101/pqscan/internal/finding"
 )
 
@@ -101,6 +102,22 @@ func init() {
 		opensslKeyRule(`\bEVP_PKEY_CTX_new_id\(\s*EVP_PKEY_(RSA_PSS|RSA|EC|SM2|X25519|X448|ED25519|ED448|DHX|DH|DSA)\b`),
 		opensslKeyRule(`\bEVP_PKEY_CTX_new_from_name\([^,]*,\s*"([\w-]+)"`),
 		opensslKeyRule(`\bEVP_PKEY_Q_keygen\([^,]*,[^,]*,\s*"([\w-]+)"`),
+		rule{
+			// SSL_CTX_set1_groups_list(ctx, "X25519:P-256") and the older
+			// *_curves_list spelling take the same list as the OpenSSL
+			// Groups directive, so they are judged by the same check.
+			re: regexp.MustCompile(`\b(SSL(?:_CTX)?_set1_(?:groups|curves)_list)\(\s*[^,]+,\s*"([^"]*)"`),
+			build: func(m []string) []finding.Finding {
+				return config.CheckGroups(m[1], m[2])
+			},
+		},
+		rule{
+			// SSL_CTX_set_cipher_list sets TLS 1.2 and earlier suites.
+			re: regexp.MustCompile(`\b(SSL(?:_CTX)?_set_cipher_list)\(\s*[^,]+,\s*"([^"]*)"`),
+			build: func(m []string) []finding.Finding {
+				return config.CheckCiphers(m[1], m[2])
+			},
+		},
 		simple(`\bEC_KEY_new_by_curve_name\(`, finding.RuleECKey, "EC", "elliptic-curve key (legacy EC_KEY API)"),
 		simple(`\bRSA_public_encrypt\(`, finding.RuleRSAKeyTransport, "RSA", "RSA encryption"),
 		simple(`\bECDSA_(?:do_)?sign\(`, finding.RuleECDSA, "ECDSA", "ECDSA signature"),
