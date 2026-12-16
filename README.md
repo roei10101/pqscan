@@ -85,28 +85,47 @@ on a usage or I/O error.
 
 ### In GitHub Actions
 
+The repository is also a composite action. It builds pqscan at the ref you
+pin, writes a SARIF report and uploads it to code scanning:
+
 ```yaml
 permissions:
   contents: read
-  security-events: write
+  security-events: write # only needed for the SARIF upload
 
 steps:
   - uses: actions/checkout@v7
-  - uses: actions/setup-go@v7
+  - uses: roei10101/pqscan@v0.2.0
     with:
-      go-version: stable
-  - run: go install github.com/roei10101/pqscan/cmd/pqscan@latest
-  - run: pqscan -format sarif -o pqscan.sarif .
-  - uses: github/codeql-action/upload-sarif@v4
-    with:
-      sarif_file: pqscan.sarif
-      category: pqscan
-  # Optional gate: fail the job on high or critical findings.
-  - run: pqscan -fail-on high .
+      fail-on: high
 ```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `path` | `.` | Files or directories to scan, separated by spaces |
+| `fail-on` | `none` | Fail the step on a finding at or above this severity |
+| `min-severity` | `info` | Leave out findings below this severity |
+| `exclude` | | Comma-separated globs to skip |
+| `upload-sarif` | `true` | Upload the report to code scanning |
+| `sarif-file` | `pqscan.sarif` | Where to write the report |
+| `category` | `pqscan` | Code scanning category |
+
+The `findings` output holds the number of findings. When the gate trips,
+the report is still uploaded before the step fails. The action runs
+`actions/setup-go` with the Go version from pqscan's `go.mod`, so set up Go
+again afterwards if a later step needs a different version.
 
 Findings then appear under **Security → Code scanning** with the same
 severity labels as the CLI. Every rule carries a `security-severity` score.
+Without the action, install the CLI and run it directly:
+
+```yaml
+- uses: actions/setup-go@v7
+  with:
+    go-version: stable
+- run: go install github.com/roei10101/pqscan/cmd/pqscan@v0.2.0
+- run: pqscan -fail-on high .
+```
 
 ### Suppressing a finding
 
