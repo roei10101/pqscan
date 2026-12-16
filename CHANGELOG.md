@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Prebuilt binaries for Linux, macOS and Windows (amd64 and arm64) and a
+  `checksums.txt` are attached to each published release by GoReleaser.
+  CI builds a snapshot of every archive on each push (#10).
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

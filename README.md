@@ -51,6 +51,17 @@ go install github.com/roei10101/pqscan/cmd/pqscan@latest
 pqscan .
 ```
 
+Releases after 0.2.0 also ship prebuilt binaries for Linux, macOS and
+Windows (amd64 and arm64), with a `checksums.txt` to verify them:
+
+```sh
+v=X.Y.Z  # a version from the releases page
+curl -sSLO "https://github.com/roei10101/pqscan/releases/download/v$v/pqscan_${v}_linux_amd64.tar.gz"
+curl -sSLO "https://github.com/roei10101/pqscan/releases/download/v$v/checksums.txt"
+sha256sum --ignore-missing -c checksums.txt
+tar xzf "pqscan_${v}_linux_amd64.tar.gz" pqscan
+```
+
 Or build from a checkout:
 
 ```sh
