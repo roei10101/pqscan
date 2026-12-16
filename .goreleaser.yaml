@@ -1,0 +1,48 @@
+# Release archives for pqscan, built when a GitHub release is published.
+# Check locally with `goreleaser check` and
+# `goreleaser release --snapshot --clean`.
+version: 2
+
+project_name: pqscan
+
+builds:
+  - id: pqscan
+    main: ./cmd/pqscan
+    binary: pqscan
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: pqscan
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# Release notes are written by hand from CHANGELOG.md when the release is
+# published; GoReleaser only attaches the archives and checksums.
+changelog:
+  disable: true
+
+release:
+  github:
+    owner: roei10101
+    name: pqscan
+  mode: keep-existing
+  prerelease: auto
