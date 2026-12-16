@@ -58,6 +58,44 @@ jobs:
       - name: Coverage
         run: go tool cover -func=coverage.out | tail -1
 
+  # Run the composite action from this checkout against the deliberately
+  # vulnerable example: once to report, once to check the gate trips.
+  action:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Report
+        id: report
+        uses: ./
+        with:
+          path: examples/legacy-service
+          upload-sarif: "false"
+
+      - name: The example has findings
+        env:
+          FINDINGS: ${{ steps.report.outputs.findings }}
+        run: test "$FINDINGS" -gt 0
+
+      - name: Gate
+        id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          path: examples/legacy-service
+          fail-on: high
+          upload-sarif: "false"
+          sarif-file: gate.sarif
+
+      - name: The gate fails on high findings
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+        run: test "$OUTCOME" = failure
+
   # Scan this repository with the freshly built binary and publish the
   # result to code scanning. Test fixtures and the deliberately vulnerable
   # example are excluded.
