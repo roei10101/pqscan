@@ -58,6 +58,29 @@ jobs:
       - name: Coverage
         run: go tool cover -func=coverage.out | tail -1
 
+  # Build every release archive without publishing, so a broken
+  # .goreleaser.yaml shows up here rather than on release day.
+  release-snapshot:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.12.5
+          args: release --snapshot --clean
+
   # Run the composite action from this checkout against the deliberately
   # vulnerable example: once to report, once to check the gate trips.
   action:
