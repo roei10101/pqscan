@@ -247,8 +247,9 @@ binary files and files over 2 MiB. It does not follow symbolic links.
 ## Limitations and roadmap
 
 - Live TLS endpoint probing (negotiated group and certificate chain) is not
-  implemented yet.
-- C/C++ (OpenSSL API), Rust, C# and Ruby sources are not scanned yet.
+  implemented yet (#6).
+- Rust, C# and Ruby sources are not scanned yet. C and C++ are covered only
+  where they call the OpenSSL API directly.
 - PKCS #12 (`*.p12`, `*.pfx`) and JKS keystores are not read yet (#8).
 - Encrypted PKCS #8 keys (`ENCRYPTED PRIVATE KEY`) cannot be classified
   without the passphrase.
