@@ -1,0 +1,104 @@
+name: pqscan
+description: Find quantum-vulnerable and weak cryptography in code, TLS configs, certificates and keys
+author: Roei Duenyas
+
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: Files or directories to scan, separated by spaces
+    default: .
+  fail-on:
+    description: Fail the step if any finding is at or above this severity (info, low, medium, high, critical, none)
+    default: none
+  min-severity:
+    description: Leave out findings below this severity
+    default: info
+  exclude:
+    description: Comma-separated globs of files or directories to skip
+    default: ""
+  upload-sarif:
+    description: Upload the SARIF report to code scanning (needs security-events write permission)
+    default: "true"
+  sarif-file:
+    description: Where to write the SARIF report
+    default: pqscan.sarif
+  category:
+    description: Code scanning category for the upload
+    default: pqscan
+
+outputs:
+  findings:
+    description: Number of findings in the report
+    value: ${{ steps.scan.outputs.findings }}
+  sarif-file:
+    description: Path of the SARIF report
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    # Build from the action's own checkout, so the scanner is always the
+    # version the workflow pinned (tag or commit), never whatever @latest is.
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+
+    - name: Build pqscan
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        VERSION: ${{ github.action_ref }}
+      run: |
+        go build -trimpath -ldflags "-s -w -X main.version=${VERSION:-dev}" \
+          -o "$RUNNER_TEMP/pqscan" ./cmd/pqscan
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_MIN_SEVERITY: ${{ inputs.min-severity }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+      run: |
+        read -ra paths <<< "$INPUT_PATH"
+        args=(-format sarif -o "$SARIF_FILE" -min-severity "$INPUT_MIN_SEVERITY" -fail-on "$INPUT_FAIL_ON")
+        if [ -n "$INPUT_EXCLUDE" ]; then
+          args+=(-exclude "$INPUT_EXCLUDE")
+        fi
+
+        # Exit 1 means the gate tripped. Keep going so the report is still
+        # uploaded, and fail in the last step instead.
+        set +e
+        "$RUNNER_TEMP/pqscan" "${args[@]}" -- "${paths[@]}"
+        code=$?
+        set -e
+        if [ "$code" -gt 1 ]; then
+          exit "$code"
+        fi
+
+        findings=$(jq '[.runs[].results[]] | length' "$SARIF_FILE")
+        echo "findings=$findings" >> "$GITHUB_OUTPUT"
+        echo "gate=$code" >> "$GITHUB_OUTPUT"
+        echo "### pqscan: $findings finding(s)" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload SARIF
+      if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: ${{ inputs.category }}
+
+    - name: Apply the severity gate
+      if: steps.scan.outputs.gate == '1'
+      shell: bash
+      env:
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error title=pqscan::findings at or above '$INPUT_FAIL_ON' severity"
+        exit 1
