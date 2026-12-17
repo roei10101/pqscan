@@ -1,6 +1,7 @@
 // Package keys inspects key material and certificates: PEM- and
 // DER-encoded X.509 certificates, public and private keys, OpenSSH
-// private keys and OpenSSH public key lines (authorized_keys, *.pub).
+// private keys, OpenSSH public key lines (authorized_keys, *.pub) and the
+// certificates in Java keystores (JKS, JCEKS).
 package keys
 
 import (
@@ -22,7 +23,8 @@ import (
 	"github.com/roei10101/pqscan/internal/textpos"
 )
 
-var keyExts = map[string]bool{".pem": true, ".crt": true, ".cer": true, ".der": true, ".key": true, ".pub": true}
+var keyExts = map[string]bool{".pem": true, ".crt": true, ".cer": true, ".der": true, ".key": true, ".pub": true,
+	".jks": true, ".jceks": true, ".keystore": true, ".truststore": true}
 
 // Detector scans key and certificate files.
 type Detector struct{}
@@ -55,6 +57,13 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 		f.File = display
 		f.Line, f.Column = idx.Pos(offset)
 		out = append(out, f)
+	}
+
+	if isJavaKeystore(content) {
+		for _, f := range inspectJavaKeystore(content) {
+			emit(0, f)
+		}
+		return out
 	}
 
 	// A text file can start with "0" (0x30) too, so only take the DER
