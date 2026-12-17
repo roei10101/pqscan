@@ -189,7 +189,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | JS/TS | `*.js`, `*.mjs`, `*.cjs`, `*.jsx`, `*.ts`, `*.mts`, `*.cts`, `*.tsx` | Node `crypto` and Web Crypto algorithm identifiers |
 | C/C++ | `*.c`, `*.h`, `*.cc`, `*.cpp`, `*.cxx`, `*.hh`, `*.hpp`, `*.hxx` | OpenSSL key generation (`RSA_generate_key_ex`, `EVP_PKEY_CTX_new_id`, `EVP_PKEY_CTX_new_from_name`, …), `SSL_CTX_set1_groups_list` and `SSL_CTX_set_cipher_list` literals, `EVP_md5`/`EVP_sha1`/`EVP_des_*`/`EVP_rc4` |
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
-| Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys |
+| Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys`, `*.jks`, `*.jceks`, `*.keystore`, `*.truststore`, `*.p12`, `*.pfx` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys, every certificate in JKS/JCEKS keystores (no password needed), unencrypted certificate and key bags in PKCS #12 files |
 
 ### Live TLS endpoints
 
@@ -247,8 +247,9 @@ binary files and files over 2 MiB. It does not follow symbolic links.
   `CurvePreferences` list, say).
 - `internal/config` extracts directive values and judges group and cipher
   lists.
-- `internal/keys` parses key material with `crypto/x509` and a small reader
-  for the SSH wire format.
+- `internal/keys` parses key material with `crypto/x509` and small readers
+  for the SSH wire format, Java keystores and PKCS #12 (`encoding/asn1`),
+  so the binary stays free of third-party dependencies.
 - `internal/tlsprobe` handshakes with live endpoints for `-tls` and hands
   the presented chain to `internal/keys`.
 - `internal/finding` owns the rule catalog: severities, rationale and the
@@ -282,7 +283,12 @@ binary files and files over 2 MiB. It does not follow symbolic links.
   `SecP256r1MLKEM768` are not offered yet.
 - Rust, C# and Ruby sources are not scanned yet. C and C++ are covered only
   where they call the OpenSSL API directly.
-- PKCS #12 (`*.p12`, `*.pfx`) and JKS keystores are not read yet (#8).
+- PKCS #12 parts encrypted with a password are skipped. OpenSSL 3 and
+  `keytool` encrypt the certificate bags by default, so a password-protected
+  `*.p12` usually yields nothing; pqscan never asks for or guesses passwords.
+  Export with `-certpbe NONE`, or scan the PEM chain, to cover those files.
+- JCEKS secret key entries hold serialized Java objects and end parsing of
+  that keystore; certificates before them are still reported.
 - Encrypted PKCS #8 keys (`ENCRYPTED PRIVATE KEY`) cannot be classified
   without the passphrase.
 

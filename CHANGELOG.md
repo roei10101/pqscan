@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Certificates in Java keystores (`*.jks`, `*.jceks`, `*.keystore`,
+  `*.truststore`): private key entries through their certificate chain and
+  trusted certificate entries, without the keystore password (#8).
+- PKCS #12 files (`*.p12`, `*.pfx`): certificate and PKCS #8 key bags that
+  are not password-encrypted. Encrypted parts are skipped (#8).
+
 ## [0.3.0] - 2026-12-17
 
 ### Added
