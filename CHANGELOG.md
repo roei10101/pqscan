@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prebuilt binaries for Linux, macOS and Windows (amd64 and arm64) and a
   `checksums.txt` are attached to each published release by GoReleaser.
   CI builds a snapshot of every archive on each push (#10).
+- `-tls host:port` probes live TLS endpoints: PQC013 when the endpoint
+  stops at TLS 1.2 or refuses the `X25519MLKEM768` hybrid, and every
+  certificate in the presented chain is classified. `-timeout` bounds each
+  handshake, and the summary and JSON (`endpoints_probed`) count the
+  endpoints (#6).
 
 ## [0.2.0] - 2026-12-16
 

@@ -75,10 +75,11 @@ make build
 
 ```text
 pqscan [flags] [path ...]
+pqscan [flags] -tls host:port [path ...]
 ```
 
 Paths can be directories or single files and default to the current
-directory.
+directory (unless only `-tls` endpoints are given).
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -87,6 +88,8 @@ directory.
 | `-fail-on severity` | `none` | Exit 1 if any finding is at or above this severity |
 | `-min-severity severity` | `info` | Leave out findings below this severity |
 | `-exclude glob` | | Skip matching files or directories; repeatable and comma-separated |
+| `-tls host:port` | | Probe a live TLS endpoint; repeatable and comma-separated |
+| `-timeout duration` | `10s` | Per-handshake timeout for `-tls` |
 | `-max-file-size bytes` | `2097152` | Skip larger files (`0` for no limit) |
 | `-list-rules` | | Print the rule catalog |
 | `-version` | | Print the version |
@@ -188,6 +191,33 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys |
 
+### Live TLS endpoints
+
+A config file can look fine while the deployed server, or the load
+balancer in front of it, still negotiates a classical group. `-tls`
+checks what is actually running:
+
+```console
+$ pqscan -tls api.example.com:443
+HIGH      PQC013  api.example.com:443:1:1
+                  TLS 1.3: endpoint does not accept the X25519MLKEM768 hybrid key exchange
+                  fix: Put X25519MLKEM768 first in the group list (supported by OpenSSL 3.5+ and Go 1.24+) and keep X25519 as a fallback for older clients.
+
+MEDIUM    PQC009  api.example.com:443:1:1
+                  EC P-256: certificate "api.example.com" (expires 2028-01-21): elliptic-curve P-256 key
+                  fix: Replace with ML-KEM-768 (FIPS 203) if the key is used for key agreement, or ML-DSA-65 (FIPS 204) if it signs.
+
+2 findings in 1 of 1 scanned files and endpoints (1 high, 1 medium).
+```
+
+pqscan makes two handshakes per endpoint. The first uses Go's defaults and
+reads the protocol version and certificate chain; the second offers only
+`X25519MLKEM768` and succeeds only if the server accepts it. Endpoints
+that stop at TLS 1.2 or refuse the hybrid group get PQC013, and every
+certificate in the chain is classified like a certificate file. The chain
+is not verified: the goal is an inventory, so self-signed and expired
+certificates are reported too. SNI is taken from the host name.
+
 By default pqscan skips VCS metadata, dependency and build directories
 (`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `target`, …),
 binary files and files over 2 MiB. It does not follow symbolic links.
@@ -219,6 +249,8 @@ binary files and files over 2 MiB. It does not follow symbolic links.
   lists.
 - `internal/keys` parses key material with `crypto/x509` and a small reader
   for the SSH wire format.
+- `internal/tlsprobe` handshakes with live endpoints for `-tls` and hands
+  the presented chain to `internal/keys`.
 - `internal/finding` owns the rule catalog: severities, rationale and the
   recommended replacement, shared by every output format.
 
@@ -246,8 +278,8 @@ binary files and files over 2 MiB. It does not follow symbolic links.
 
 ## Limitations and roadmap
 
-- Live TLS endpoint probing (negotiated group and certificate chain) is not
-  implemented yet (#6).
+- `-tls` checks for `X25519MLKEM768` only; other hybrids such as
+  `SecP256r1MLKEM768` are not offered yet.
 - Rust, C# and Ruby sources are not scanned yet. C and C++ are covered only
   where they call the OpenSSL API directly.
 - PKCS #12 (`*.p12`, `*.pfx`) and JKS keystores are not read yet (#8).
