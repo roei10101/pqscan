@@ -110,3 +110,16 @@ func TestWriteUnknownFormat(t *testing.T) {
 		t.Error("want error for unknown format")
 	}
 }
+
+func TestSummaryCountsProbedEndpoints(t *testing.T) {
+	clean := scan.Result{FilesScanned: 0, EndpointsProbed: 2}
+	if got := summaryLine(clean); got != "No quantum-vulnerable cryptography found (0 files scanned, 2 endpoints probed)." {
+		t.Errorf("clean: %q", got)
+	}
+	f := finding.New(finding.RuleTLSClassicalGroups, "TLS 1.3", "m")
+	f.File = "example.com:443"
+	res := scan.Result{FilesScanned: 4, EndpointsProbed: 1, Findings: []finding.Finding{f}}
+	if got := summaryLine(res); got != "1 findings in 1 of 5 scanned files and endpoints (1 high)." {
+		t.Errorf("findings: %q", got)
+	}
+}

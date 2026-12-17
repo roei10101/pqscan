@@ -76,7 +76,11 @@ func (e *errWriter) printf(format string, args ...any) {
 
 func summaryLine(res scan.Result) string {
 	if len(res.Findings) == 0 {
-		return fmt.Sprintf("No quantum-vulnerable cryptography found (%d files scanned).", res.FilesScanned)
+		scope := fmt.Sprintf("%d files scanned", res.FilesScanned)
+		if res.EndpointsProbed > 0 {
+			scope += fmt.Sprintf(", %d endpoints probed", res.EndpointsProbed)
+		}
+		return fmt.Sprintf("No quantum-vulnerable cryptography found (%s).", scope)
 	}
 	counts := Counts(res.Findings)
 	var parts []string
@@ -89,8 +93,12 @@ func summaryLine(res scan.Result) string {
 	for _, f := range res.Findings {
 		files[f.File] = true
 	}
-	return fmt.Sprintf("%d findings in %d of %d scanned files (%s).",
-		len(res.Findings), len(files), res.FilesScanned, strings.Join(parts, ", "))
+	targets, what := res.FilesScanned, "scanned files"
+	if res.EndpointsProbed > 0 {
+		targets, what = targets+res.EndpointsProbed, "scanned files and endpoints"
+	}
+	return fmt.Sprintf("%d findings in %d of %d %s (%s).",
+		len(res.Findings), len(files), targets, what, strings.Join(parts, ", "))
 }
 
 // Counts tallies findings by severity name.
@@ -122,6 +130,7 @@ type jsonReport struct {
 	Tool         string            `json:"tool"`
 	Version      string            `json:"version"`
 	FilesScanned int               `json:"files_scanned"`
+	Endpoints    int               `json:"endpoints_probed,omitempty"`
 	Summary      map[string]int    `json:"summary"`
 	Findings     []finding.Finding `json:"findings"`
 	Warnings     []string          `json:"warnings,omitempty"`
@@ -139,6 +148,7 @@ func JSON(w io.Writer, res scan.Result, meta Meta) error {
 		Tool:         "pqscan",
 		Version:      meta.Version,
 		FilesScanned: res.FilesScanned,
+		Endpoints:    res.EndpointsProbed,
 		Summary:      Counts(res.Findings),
 		Findings:     findings,
 		Warnings:     res.Warnings,
