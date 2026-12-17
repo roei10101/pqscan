@@ -127,7 +127,7 @@ func inspectDER(der []byte) []finding.Finding {
 	if certs, err := x509.ParseCertificates(der); err == nil {
 		var out []finding.Finding
 		for _, c := range certs {
-			out = append(out, inspectCertificate(c)...)
+			out = append(out, InspectCertificate(c)...)
 		}
 		return out
 	}
@@ -159,7 +159,7 @@ func inspectPEM(block *pem.Block) []finding.Finding {
 		if err != nil {
 			return nil
 		}
-		return inspectCertificate(cert)
+		return InspectCertificate(cert)
 	case "PUBLIC KEY":
 		pub, err := x509.ParsePKIXPublicKey(block.Bytes)
 		if err != nil {
@@ -207,7 +207,9 @@ func inspectPEM(block *pem.Block) []finding.Finding {
 	return nil
 }
 
-func inspectCertificate(cert *x509.Certificate) []finding.Finding {
+// InspectCertificate classifies a certificate's public key and signature
+// hash. It is shared with the live TLS probe.
+func InspectCertificate(cert *x509.Certificate) []finding.Finding {
 	subject := cert.Subject.CommonName
 	if subject == "" {
 		subject = cert.Subject.String()
