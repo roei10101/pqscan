@@ -55,7 +55,7 @@ Releases after 0.2.0 also ship prebuilt binaries for Linux, macOS and
 Windows (amd64 and arm64), with a `checksums.txt` to verify them:
 
 ```sh
-v=X.Y.Z  # a version from the releases page
+v=0.3.0
 curl -sSLO "https://github.com/roei10101/pqscan/releases/download/v$v/pqscan_${v}_linux_amd64.tar.gz"
 curl -sSLO "https://github.com/roei10101/pqscan/releases/download/v$v/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
@@ -109,7 +109,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v7
-  - uses: roei10101/pqscan@v0.2.0
+  - uses: roei10101/pqscan@v0.3.0
     with:
       fail-on: high
 ```
@@ -137,7 +137,7 @@ Without the action, install the CLI and run it directly:
 - uses: actions/setup-go@v7
   with:
     go-version: stable
-- run: go install github.com/roei10101/pqscan/cmd/pqscan@v0.2.0
+- run: go install github.com/roei10101/pqscan/cmd/pqscan@v0.3.0
 - run: pqscan -fail-on high .
 ```
 
