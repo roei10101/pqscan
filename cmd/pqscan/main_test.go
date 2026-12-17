@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,5 +121,64 @@ func TestInfoFlags(t *testing.T) {
 	}
 	if code, _, errOut := runCLI("-h"); code != exitOK || !strings.Contains(errOut, "Usage: pqscan") {
 		t.Errorf("-h: %d %q", code, errOut)
+	}
+}
+
+func tlsServer(t *testing.T, groups ...tls.CurveID) string {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.TLS = &tls.Config{CurvePreferences: groups}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	return strings.TrimPrefix(srv.URL, "https://")
+}
+
+func TestTLSProbeOnly(t *testing.T) {
+	addr := tlsServer(t, tls.X25519)
+	code, out, errOut := runCLI("-tls", addr, "-fail-on", "high")
+	if code != exitFindings {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	if !strings.Contains(out, addr) || !strings.Contains(out, "PQC013") {
+		t.Errorf("output:\n%s", out)
+	}
+	if !strings.Contains(out, "of 1 scanned files and endpoints") {
+		t.Errorf("summary should count only the endpoint:\n%s", out)
+	}
+}
+
+func TestTLSProbeWithPathsAndJSON(t *testing.T) {
+	addr := tlsServer(t, tls.X25519MLKEM768)
+	code, out, errOut := runCLI("-format", "json", "-tls", addr, project(t))
+	if code != exitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	var rep struct {
+		FilesScanned    int `json:"files_scanned"`
+		EndpointsProbed int `json:"endpoints_probed"`
+		Findings        []struct {
+			RuleID string `json:"rule_id"`
+			File   string `json:"file"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.FilesScanned != 2 || rep.EndpointsProbed != 1 {
+		t.Errorf("files=%d endpoints=%d", rep.FilesScanned, rep.EndpointsProbed)
+	}
+	for _, f := range rep.Findings {
+		if f.File == addr && f.RuleID == "PQC013" {
+			t.Errorf("hybrid server flagged: %+v", f)
+		}
+	}
+}
+
+func TestTLSProbeErrors(t *testing.T) {
+	if code, _, errOut := runCLI("-tls", "no-port"); code != exitError || !strings.Contains(errOut, "host:port") {
+		t.Errorf("bad address: exit %d, stderr %s", code, errOut)
+	}
+	if code, _, _ := runCLI("-timeout", "0s", "-tls", "localhost:1"); code != exitError {
+		t.Errorf("zero timeout: exit %d", code)
 	}
 }
