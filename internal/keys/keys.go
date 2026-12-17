@@ -1,7 +1,7 @@
 // Package keys inspects key material and certificates: PEM- and
 // DER-encoded X.509 certificates, public and private keys, OpenSSH
 // private keys, OpenSSH public key lines (authorized_keys, *.pub) and the
-// certificates in Java keystores (JKS, JCEKS).
+// readable certificates in Java keystores (JKS, JCEKS) and PKCS #12 files.
 package keys
 
 import (
@@ -24,7 +24,8 @@ import (
 )
 
 var keyExts = map[string]bool{".pem": true, ".crt": true, ".cer": true, ".der": true, ".key": true, ".pub": true,
-	".jks": true, ".jceks": true, ".keystore": true, ".truststore": true}
+	".jks": true, ".jceks": true, ".keystore": true, ".truststore": true,
+	".p12": true, ".pfx": true}
 
 // Detector scans key and certificate files.
 type Detector struct{}
@@ -69,7 +70,11 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 	// A text file can start with "0" (0x30) too, so only take the DER
 	// path when the parsers agree; otherwise fall through to PEM.
 	if isDER(content) {
-		if fs := inspectDER(content); len(fs) > 0 {
+		fs := inspectDER(content)
+		if len(fs) == 0 {
+			fs, _ = inspectPKCS12(content)
+		}
+		if len(fs) > 0 {
 			for _, f := range fs {
 				emit(0, f)
 			}
