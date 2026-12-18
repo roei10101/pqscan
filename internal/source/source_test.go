@@ -32,7 +32,7 @@ func TestMatch(t *testing.T) {
 		"main.go": true, "pkg/Tls.GO": true, "app.PY": true, "Svc.java": true,
 		"build.gradle.kts": true, "web/app.tsx": true, "lib.mjs": true,
 		"ssl/t1_lib.c": true, "include/tls.h": true, "src/Session.CPP": true, "core.hpp": true,
-		"nginx.conf": false, "README.md": false, "Makefile": false,
+		"src/handshake.rs": true, "nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
 			t.Errorf("Match(%q) = %v, want %v", path, got, want)
@@ -296,4 +296,59 @@ const EVP_CIPHER *k = EVP_aes_256_gcm();
 		"7:PQC012:RC4",
 		"8:PQC011:MD5",
 	)
+}
+
+func TestRust(t *testing.T) {
+	src := `use rsa::{Oaep, RsaPrivateKey, Pkcs1v15Encrypt};
+use rsa::pss::BlindedSigningKey;
+use p256::ecdsa::{SigningKey, Signature};
+use x25519_dalek::{EphemeralSecret, PublicKey};
+use ed25519_dalek::Signer;
+use ring::{agreement, signature};
+use openssl::{hash::MessageDigest, rsa::Rsa, symm::Cipher};
+
+fn main() {
+    let key = RsaPrivateKey::new(&mut rng, 3072).unwrap();
+    let weak = RsaPrivateKey::new(&mut rng, 1024).unwrap();
+    let dyn_key = RsaPrivateKey::new(&mut rng, bits).unwrap();
+    let ct = pub_key.encrypt(&mut rng, Oaep::new::<Sha256>(), msg).unwrap();
+    let ss = p384::ecdh::EphemeralSecret::random(&mut rng);
+    let kx = agreement::EphemeralPrivateKey::generate(&agreement::X25519, &rng)?;
+    let rk = signature::RsaKeyPair::from_pkcs8(&der)?;
+    let ok = Rsa::generate(2048).unwrap();
+    let ec = EcKey::generate(&group).unwrap();
+    let d = md5::compute(data);
+    let h = Sha1::new();
+    let m = MessageDigest::sha1();
+    let c = Cipher::des_ede3_cbc();
+    let r = Cipher::rc4();
+    let fine = Sha256::new();
+}
+`
+	assertFindings(t, "src/crypto.rs", src,
+		"1:PQC001:RSA",
+		"2:PQC004:RSA-PSS",
+		"3:PQC005:ECDSA",
+		"4:PQC002:ECDH X25519",
+		"5:PQC006:Ed25519",
+		"10:PQC008:RSA-3072",
+		"11:PQC010:RSA-1024",
+		"12:PQC008:RSA",
+		"13:PQC001:RSA-OAEP",
+		"14:PQC002:ECDH P-384",
+		"15:PQC002:ECDH X25519",
+		"16:PQC004:RSA",
+		"17:PQC008:RSA-2048",
+		"18:PQC009:EC",
+		"19:PQC011:MD5",
+		"20:PQC011:SHA-1",
+		"21:PQC011:SHA-1",
+		"22:PQC012:3DES",
+		"23:PQC012:RC4",
+	)
+}
+
+func TestRustMLKEMIsClean(t *testing.T) {
+	src := "use ml_kem::{KemCore, MlKem768};\n\nfn main() { let (dk, ek) = MlKem768::generate(&mut rng); }\n"
+	assertFindings(t, "kem.rs", src)
 }
