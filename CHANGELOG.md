@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rust sources (`*.rs`): RustCrypto (`rsa`, `p256`/`p384`/`k256`,
   `ed25519-dalek`, `x25519-dalek`, `md-5`, `sha1`), ring and the `openssl`
   crate, with RSA key sizes read from literals.
+- C# sources (`*.cs`): `System.Security.Cryptography` RSA, ECDSA, ECDH and
+  DSA classes, RSA padding modes, MD5/SHA-1, DES/3DES and
+  `HashAlgorithmName.MD5`/`SHA1`, with RSA key sizes read from literals.
 
 ## [0.3.0] - 2026-12-17
 
