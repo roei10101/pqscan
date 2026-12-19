@@ -32,7 +32,7 @@ func TestMatch(t *testing.T) {
 		"main.go": true, "pkg/Tls.GO": true, "app.PY": true, "Svc.java": true,
 		"build.gradle.kts": true, "web/app.tsx": true, "lib.mjs": true,
 		"ssl/t1_lib.c": true, "include/tls.h": true, "src/Session.CPP": true, "core.hpp": true,
-		"src/handshake.rs": true, "nginx.conf": false, "README.md": false, "Makefile": false,
+		"src/handshake.rs": true, "Crypto/Signer.CS": true, "nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
 			t.Errorf("Match(%q) = %v, want %v", path, got, want)
@@ -351,4 +351,49 @@ fn main() {
 func TestRustMLKEMIsClean(t *testing.T) {
 	src := "use ml_kem::{KemCore, MlKem768};\n\nfn main() { let (dk, ek) = MlKem768::generate(&mut rng); }\n"
 	assertFindings(t, "kem.rs", src)
+}
+
+func TestCSharp(t *testing.T) {
+	src := `using System.Security.Cryptography;
+
+class Keys {
+    void Run() {
+        using var rsa = RSA.Create(3072);
+        var legacy = new RSACryptoServiceProvider(1024);
+        var dflt = RSA.Create();
+        var ct = rsa.Encrypt(data, RSAEncryptionPadding.OaepSHA256);
+        var sig = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
+        var dsa = DSA.Create();
+        var md5 = MD5.HashData(data);
+        var sha1 = new SHA1Managed();
+        var kdf = Rfc2898DeriveBytes.Pbkdf2(pw, salt, 100000, HashAlgorithmName.SHA1, 32);
+        var des = TripleDES.Create();
+        var single = DES.Create();
+        var fine = SHA256.HashData(data);
+        var aes = Aes.Create();
+    }
+}
+`
+	assertFindings(t, "src/Keys.cs", src,
+		"5:PQC008:RSA-3072",
+		"6:PQC010:RSA-1024",
+		"7:PQC008:RSA",
+		"8:PQC001:RSA-OAEP",
+		"9:PQC004:RSA-PSS",
+		"10:PQC005:ECDSA",
+		"11:PQC002:ECDH P-384",
+		"12:PQC007:DSA",
+		"13:PQC011:MD5",
+		"14:PQC011:SHA-1",
+		"15:PQC011:SHA-1",
+		"16:PQC012:3DES",
+		"17:PQC012:DES",
+	)
+}
+
+func TestCSharpMLKEMIsClean(t *testing.T) {
+	src := "using System.Security.Cryptography;\n\nusing MLKem kem = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);\n"
+	assertFindings(t, "Kem.cs", src)
 }

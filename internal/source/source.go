@@ -29,6 +29,7 @@ const (
 	JavaScript Language = "javascript"
 	C          Language = "c"
 	Rust       Language = "rust"
+	CSharp     Language = "csharp"
 )
 
 var extensions = map[string]Language{}
