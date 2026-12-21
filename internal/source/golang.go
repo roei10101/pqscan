@@ -40,8 +40,13 @@ func init() {
 		simple(`\bdes\.NewCipher\b`, finding.RuleWeakCipher, "DES", "DES cipher"),
 		simple(`\bdes\.NewTripleDESCipher\b`, finding.RuleWeakCipher, "3DES", "Triple DES cipher"),
 		simple(`\brc4\.NewCipher\b`, finding.RuleWeakCipher, "RC4", "RC4 cipher"),
-		simple(`\btls\.TLS_RSA_WITH_\w+`, finding.RuleRSAKeyTransport, "TLS RSA key exchange",
-			"TLS cipher suite with static RSA key exchange (also lacks forward secrecy)"),
+		rule{
+			re: regexp.MustCompile(`\btls\.TLS_RSA_WITH_\w+`),
+			build: func([]string) []finding.Finding {
+				return []finding.Finding{finding.NewTLS(finding.RuleRSAKeyTransport, "TLS RSA key exchange",
+					"TLS cipher suite with static RSA key exchange (also lacks forward secrecy)")}
+			},
+		},
 		rule{
 			// An explicit CurvePreferences list replaces Go's defaults, which
 			// include X25519MLKEM768 since Go 1.24. Leaving the hybrid out

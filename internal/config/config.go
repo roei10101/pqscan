@@ -157,11 +157,11 @@ func CheckCiphers(directive, value string) []finding.Finding {
 	}
 	var out []finding.Finding
 	if len(rsaKex) > 0 {
-		out = append(out, finding.New(finding.RuleRSAKeyTransport, list(rsaKex),
+		out = append(out, finding.NewTLS(finding.RuleRSAKeyTransport, list(rsaKex),
 			directive+" enables static RSA key exchange (no forward secrecy, quantum-vulnerable)"))
 	}
 	if len(weak) > 0 {
-		out = append(out, finding.New(finding.RuleWeakCipher, list(weak),
+		out = append(out, finding.NewTLS(finding.RuleWeakCipher, list(weak),
 			directive+" enables broken or legacy ciphers"))
 	}
 	return out

@@ -46,6 +46,17 @@ func (s Severity) MarshalText() ([]byte, error) {
 	return []byte(s.String()), nil
 }
 
+// AssetKind says what kind of thing a finding's Algorithm names.
+type AssetKind int
+
+// Asset kinds. The zero value is AssetAlgorithm.
+const (
+	// AssetAlgorithm is a primitive or a key, e.g. "RSA-2048".
+	AssetAlgorithm AssetKind = iota
+	// AssetTLS is a TLS setting: a group list, cipher suites or a version.
+	AssetTLS
+)
+
 // Finding is one occurrence of quantum-vulnerable or weak cryptography.
 type Finding struct {
 	RuleID   string   `json:"rule_id"`
@@ -62,6 +73,8 @@ type Finding struct {
 	Column int    `json:"column"`
 	// Snippet is the trimmed source line, empty for binary-derived findings.
 	Snippet string `json:"snippet,omitempty"`
+	// Asset tells inventory formats how to describe Algorithm.
+	Asset AssetKind `json:"-"`
 }
 
 // Location formats the finding position as file:line:column.

@@ -161,11 +161,23 @@ func New(ruleID, algorithm, message string) Finding {
 	if !ok {
 		panic("finding: unknown rule " + ruleID)
 	}
-	return Finding{
+	f := Finding{
 		RuleID:         r.ID,
 		Severity:       r.Severity,
 		Algorithm:      algorithm,
 		Message:        message,
 		Recommendation: r.Recommendation,
 	}
+	if ruleID == RuleTLSClassicalGroups {
+		f.Asset = AssetTLS
+	}
+	return f
+}
+
+// NewTLS is New for findings about TLS cipher suites, whose rules also
+// cover algorithms used outside TLS.
+func NewTLS(ruleID, suites, message string) Finding {
+	f := New(ruleID, suites, message)
+	f.Asset = AssetTLS
+	return f
 }
