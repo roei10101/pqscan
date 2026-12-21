@@ -1,5 +1,5 @@
-// Package report renders scan results as human-readable text, JSON or
-// SARIF 2.1.0.
+// Package report renders scan results as human-readable text, JSON,
+// SARIF 2.1.0 or a CycloneDX 1.6 cryptography bill of materials.
 package report
 
 import (
@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/roei10101/pqscan/internal/finding"
@@ -17,6 +18,9 @@ import (
 // Meta describes the tool run that produced a result.
 type Meta struct {
 	Version string
+	// Time stamps formats that record when they were made. Zero leaves
+	// the timestamp out.
+	Time time.Time
 }
 
 // Format names an output format.
@@ -24,12 +28,13 @@ type Format string
 
 // Supported formats.
 const (
-	FormatText  Format = "text"
-	FormatJSON  Format = "json"
-	FormatSARIF Format = "sarif"
+	FormatText      Format = "text"
+	FormatJSON      Format = "json"
+	FormatSARIF     Format = "sarif"
+	FormatCycloneDX Format = "cyclonedx"
 )
 
-var formats = []Format{FormatText, FormatJSON, FormatSARIF}
+var formats = []Format{FormatText, FormatJSON, FormatSARIF, FormatCycloneDX}
 
 // Formats returns the supported format names as a readable list, for flag
 // help and error messages.
@@ -59,6 +64,8 @@ func Write(w io.Writer, format Format, res scan.Result, meta Meta) error {
 		return JSON(w, res, meta)
 	case FormatSARIF:
 		return SARIF(w, res, meta)
+	case FormatCycloneDX:
+		return CycloneDX(w, res, meta)
 	}
 	return fmt.Errorf("unknown format %q (want %s)", format, Formats())
 }

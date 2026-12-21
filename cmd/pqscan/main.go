@@ -161,7 +161,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeReport(path string, stdout io.Writer, format report.Format, res scan.Result) (err error) {
-	meta := report.Meta{Version: version}
+	meta := report.Meta{Version: version, Time: time.Now()}
 	if path == "" {
 		return report.Write(stdout, format, res, meta)
 	}

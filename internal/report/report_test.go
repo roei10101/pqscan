@@ -129,7 +129,7 @@ func TestParseFormat(t *testing.T) {
 		t.Errorf("sarif: got %q, %v", f, err)
 	}
 	_, err := ParseFormat("xml")
-	if err == nil || !strings.Contains(err.Error(), "want text, json") {
+	if err == nil || !strings.Contains(err.Error(), "want text, json, sarif or cyclonedx") {
 		t.Errorf("xml: error %v should list the supported formats", err)
 	}
 }
