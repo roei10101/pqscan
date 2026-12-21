@@ -21,8 +21,9 @@ disallowed after 2035. Key exchange is the urgent part, because traffic
 recorded today can be decrypted later ("harvest now, decrypt later"). The
 first migration step is an inventory of where classical crypto lives, and
 pqscan builds that inventory. It is a single static binary with no
-dependencies outside the Go standard library, and it writes SARIF that GitHub
-code scanning can ingest directly.
+dependencies outside the Go standard library. It writes SARIF that GitHub
+code scanning can ingest directly, and a CycloneDX cryptography bill of
+materials (CBOM) for inventory tools.
 
 ```text
 $ pqscan examples/legacy-service
@@ -83,7 +84,7 @@ directory (unless only `-tls` endpoints are given).
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-format` | `text` | `text`, `json` or `sarif` |
+| `-format` | `text` | `text`, `json`, `sarif` or `cyclonedx` |
 | `-o file` | stdout | Write the report to a file |
 | `-fail-on severity` | `none` | Exit 1 if any finding is at or above this severity |
 | `-min-severity severity` | `info` | Leave out findings below this severity |
@@ -140,6 +141,46 @@ Without the action, install the CLI and run it directly:
 - run: go install github.com/roei10101/pqscan/cmd/pqscan@v0.3.0
 - run: pqscan -fail-on high .
 ```
+
+### Cryptography bill of materials
+
+`-format cyclonedx` writes the findings as a
+[CycloneDX 1.6](https://cyclonedx.org/capabilities/cbom/) CBOM, so
+dependency-tracking and compliance tools can hold the inventory next to the
+SBOM:
+
+```sh
+pqscan -format cyclonedx -o cbom.json .
+```
+
+Every algorithm becomes one `cryptographic-asset` component, with each place
+it was found listed as evidence:
+
+```json
+{
+  "type": "cryptographic-asset",
+  "bom-ref": "crypto:PQC002:ECDH X25519",
+  "name": "ECDH X25519",
+  "cryptoProperties": {
+    "assetType": "algorithm",
+    "algorithmProperties": {
+      "primitive": "key-agree",
+      "curve": "X25519",
+      "nistQuantumSecurityLevel": 0
+    }
+  },
+  "evidence": {
+    "occurrences": [
+      { "location": "KeyExchange.java", "line": 11, "additionalContext": "X25519 via JCA" }
+    ]
+  }
+}
+```
+
+TLS group lists and cipher suites are `protocol` assets instead. The rule ID,
+severity and recommended replacement are kept as `pqscan:*` properties. The
+CBOM covers what pqscan reports, meaning cryptography that needs replacing;
+AES-256 or ML-KEM use is not listed.
 
 ### Suppressing a finding
 
@@ -236,7 +277,7 @@ binary files and files over 2 MiB. It does not follow symbolic links.
                                        └──────────────┬────────────────┘
                                                       │ findings (sorted)
                                        ┌──────────────▼────────────────┐
-                                       │ report  text │ JSON │ SARIF   │
+                                       │ report  text│JSON│SARIF│CBOM  │
                                        └───────────────────────────────┘
 ```
 
@@ -306,6 +347,7 @@ Planned work is tracked in [issues](https://github.com/roei10101/pqscan/issues).
 - FIPS 205, *Stateless Hash-Based Digital Signature Standard* (SLH-DSA), August 2024
 - NIST IR 8547, *Transition to Post-Quantum Cryptography Standards*
 - SARIF 2.1.0 (OASIS)
+- CycloneDX 1.6 (ECMA-424)
 
 ## License
 

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `-format cyclonedx` writes a CycloneDX 1.6 cryptography bill of materials:
+  one `cryptographic-asset` component per algorithm and rule, with every
+  location as evidence. TLS groups and suites are `protocol` assets.
 - Certificates in Java keystores (`*.jks`, `*.jceks`, `*.keystore`,
   `*.truststore`): private key entries through their certificate chain and
   trusted certificate entries, without the keystore password (#8).
