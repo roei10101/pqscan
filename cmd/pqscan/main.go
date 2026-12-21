@@ -69,7 +69,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fs.PrintDefaults()
 	}
 	var (
-		format      = fs.String("format", "text", "output format: text, json or sarif")
+		format      = fs.String("format", "text", "output format: "+report.Formats())
 		output      = fs.String("o", "", "write the report to `file` instead of stdout")
 		failOn      = fs.String("fail-on", "none", "exit 1 if any finding is at or above `severity` (info, low, medium, high, critical, none)")
 		minSeverity = fs.String("min-severity", "info", "omit findings below `severity`")
@@ -113,12 +113,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		gate = true
 	}
-	switch f := report.Format(*format); f {
-	case report.FormatText, report.FormatJSON, report.FormatSARIF:
-	default:
-		return fail(stderr, "-format: unknown format %q (want text, json or sarif)", f)
+	outFormat, err := report.ParseFormat(*format)
+	if err != nil {
+		return fail(stderr, "-format: %v", err)
 	}
-
 	if *timeout <= 0 {
 		return fail(stderr, "-timeout: must be positive, got %s", *timeout)
 	}
@@ -149,7 +147,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		res.EndpointsProbed++
 	}
 
-	if err := writeReport(*output, stdout, report.Format(*format), res); err != nil {
+	if err := writeReport(*output, stdout, outFormat, res); err != nil {
 		return fail(stderr, "%v", err)
 	}
 	if gate {

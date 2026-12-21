@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -28,6 +29,27 @@ const (
 	FormatSARIF Format = "sarif"
 )
 
+var formats = []Format{FormatText, FormatJSON, FormatSARIF}
+
+// Formats returns the supported format names as a readable list, for flag
+// help and error messages.
+func Formats() string {
+	names := make([]string, len(formats))
+	for i, f := range formats {
+		names[i] = string(f)
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " or " + names[last]
+}
+
+// ParseFormat checks that name is a supported format.
+func ParseFormat(name string) (Format, error) {
+	if f := Format(name); slices.Contains(formats, f) {
+		return f, nil
+	}
+	return "", fmt.Errorf("unknown format %q (want %s)", name, Formats())
+}
+
 // Write renders res in the given format.
 func Write(w io.Writer, format Format, res scan.Result, meta Meta) error {
 	switch format {
@@ -38,7 +60,7 @@ func Write(w io.Writer, format Format, res scan.Result, meta Meta) error {
 	case FormatSARIF:
 		return SARIF(w, res, meta)
 	}
-	return fmt.Errorf("unknown format %q (want text, json or sarif)", format)
+	return fmt.Errorf("unknown format %q (want %s)", format, Formats())
 }
 
 // Text writes one block per finding followed by a summary line. Every value

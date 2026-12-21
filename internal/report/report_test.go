@@ -123,3 +123,13 @@ func TestSummaryCountsProbedEndpoints(t *testing.T) {
 		t.Errorf("findings: %q", got)
 	}
 }
+
+func TestParseFormat(t *testing.T) {
+	if f, err := ParseFormat("sarif"); err != nil || f != FormatSARIF {
+		t.Errorf("sarif: got %q, %v", f, err)
+	}
+	_, err := ParseFormat("xml")
+	if err == nil || !strings.Contains(err.Error(), "want text, json") {
+		t.Errorf("xml: error %v should list the supported formats", err)
+	}
+}
