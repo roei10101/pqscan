@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ruby sources (`*.rb`, `*.rake`, `*.gemspec`, `*.ru`): keys, signatures,
+  key agreement, digests and ciphers from the `openssl` and `digest`
+  standard libraries, with RSA and DH sizes read from literals.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added
