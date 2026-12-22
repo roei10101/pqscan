@@ -32,7 +32,8 @@ func TestMatch(t *testing.T) {
 		"main.go": true, "pkg/Tls.GO": true, "app.PY": true, "Svc.java": true,
 		"build.gradle.kts": true, "web/app.tsx": true, "lib.mjs": true,
 		"ssl/t1_lib.c": true, "include/tls.h": true, "src/Session.CPP": true, "core.hpp": true,
-		"src/handshake.rs": true, "Crypto/Signer.CS": true, "nginx.conf": false, "README.md": false, "Makefile": false,
+		"src/handshake.rs": true, "Crypto/Signer.CS": true,
+		"lib/token.rb": true, "tasks/certs.rake": true, "nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
 			t.Errorf("Match(%q) = %v, want %v", path, got, want)
@@ -396,4 +397,74 @@ class Keys {
 func TestCSharpMLKEMIsClean(t *testing.T) {
 	src := "using System.Security.Cryptography;\n\nusing MLKem kem = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);\n"
 	assertFindings(t, "Kem.cs", src)
+}
+
+func TestRubyKeys(t *testing.T) {
+	src := `require "openssl"
+
+key = OpenSSL::PKey::RSA.new(3072)
+weak = OpenSSL::PKey::RSA.generate 1024
+loaded = OpenSSL::PKey::RSA.new(File.read("app.pem"))
+generic = OpenSSL::PKey.generate_key("RSA", {
+  "rsa_keygen_bits" => 1024,
+})
+x = OpenSSL::PKey.generate_key("X25519")
+ed = OpenSSL::PKey.generate_key("ED25519")
+ec = OpenSSL::PKey::EC.generate("prime256v1")
+other = OpenSSL::PKey::EC.new(curve)
+dh = OpenSSL::PKey::DH.new(1024)
+dsa = OpenSSL::PKey::DSA.new(2048)
+shared = ec.dh_compute_key(peer)
+sig = ec.dsa_sign_asn1(digest)
+pss = key.sign_pss("SHA256", data, salt_length: :max, mgf1_hash: "SHA256")
+ct = key.public_encrypt(data, OpenSSL::PKey::RSA::PKCS1_OAEP_PADDING)
+old = key.public_encrypt(data, OpenSSL::PKey::RSA::PKCS1_PADDING)
+`
+	assertFindings(t, "lib/keys.rb", src,
+		"3:PQC008:RSA-3072",
+		"4:PQC010:RSA-1024",
+		"5:PQC008:RSA",
+		"6:PQC010:RSA-1024",
+		"9:PQC002:ECDH X25519",
+		"10:PQC006:Ed25519",
+		"11:PQC009:EC P-256",
+		"12:PQC009:EC",
+		"13:PQC010:DH-1024",
+		"14:PQC007:DSA",
+		"15:PQC002:ECDH",
+		"16:PQC005:ECDSA",
+		"17:PQC004:RSA-PSS",
+		"18:PQC001:RSA-OAEP",
+		"19:PQC001:RSA",
+	)
+}
+
+func TestRubyLegacyAlgorithms(t *testing.T) {
+	src := `a = Digest::MD5.hexdigest(body)
+b = OpenSSL::Digest::SHA1.new
+c = OpenSSL::Digest.new("sha1")
+d = OpenSSL::HMAC.hexdigest("SHA1", secret, body)
+e = OpenSSL::Cipher.new("des-ede3-cbc")
+f = OpenSSL::Cipher.new "RC4"
+g = OpenSSL::Cipher.new('DES-CBC')
+`
+	assertFindings(t, "legacy.rb", src,
+		"1:PQC011:MD5",
+		"2:PQC011:SHA-1",
+		"3:PQC011:SHA-1",
+		"4:PQC011:SHA-1",
+		"5:PQC012:3DES",
+		"6:PQC012:RC4",
+		"7:PQC012:DES",
+	)
+}
+
+func TestRubyModernAlgorithmsAreClean(t *testing.T) {
+	src := `kem = OpenSSL::PKey.generate_key("ML-KEM-768")
+h = OpenSSL::Digest.new("SHA256")
+i = Digest::SHA256.hexdigest(body)
+j = OpenSSL::Cipher.new("aes-256-gcm")
+k = MyApp::Cipher.new("description")
+`
+	assertFindings(t, "modern.rb", src)
 }
