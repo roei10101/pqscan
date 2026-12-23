@@ -31,6 +31,7 @@ const (
 	Rust       Language = "rust"
 	CSharp     Language = "csharp"
 	Ruby       Language = "ruby"
+	PHP        Language = "php"
 )
 
 var extensions = map[string]Language{}

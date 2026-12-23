@@ -33,7 +33,7 @@ func TestMatch(t *testing.T) {
 		"build.gradle.kts": true, "web/app.tsx": true, "lib.mjs": true,
 		"ssl/t1_lib.c": true, "include/tls.h": true, "src/Session.CPP": true, "core.hpp": true,
 		"src/handshake.rs": true, "Crypto/Signer.CS": true,
-		"lib/token.rb": true, "tasks/certs.rake": true, "nginx.conf": false, "README.md": false, "Makefile": false,
+		"lib/token.rb": true, "tasks/certs.rake": true, "src/Token.php": true, "views/login.phtml": true, "nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
 			t.Errorf("Match(%q) = %v, want %v", path, got, want)
@@ -467,4 +467,92 @@ j = OpenSSL::Cipher.new("aes-256-gcm")
 k = MyApp::Cipher.new("description")
 `
 	assertFindings(t, "modern.rb", src)
+}
+
+func TestPHPKeys(t *testing.T) {
+	src := `<?php
+$rsa = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+$config = array(
+    "digest_alg" => "sha512",
+    "private_key_type" => OPENSSL_KEYTYPE_RSA,
+    "private_key_bits" => 1024,
+);
+$default = openssl_pkey_new(['private_key_bits' => 2048]);
+$ec = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+$x = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_X25519]);
+$dh = openssl_pkey_new(['private_key_type' => \OPENSSL_KEYTYPE_DH, 'private_key_bits' => 1024]);
+$dsa = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_DSA]);
+openssl_public_encrypt($secret, $out, $pub, OPENSSL_PKCS1_OAEP_PADDING);
+openssl_private_decrypt($in, $secret, $key);
+openssl_seal($data, $sealed, $envelopeKeys, [$pub], 'aes-256-cbc', $iv);
+openssl_private_encrypt($digest, $sig, $key);
+$shared = openssl_dh_compute_key($peer, $key);
+$pair = sodium_crypto_box_keypair();
+$sig = sodium_crypto_sign_detached($message, $secretKey);
+$a = RSA::createKey(1024);
+$b = EC::createKey('Ed25519');
+$c = EC::createKey('nistp384');
+$d = EC::createKey($curve);
+`
+	assertFindings(t, "src/Keys.php", src,
+		"2:PQC008:RSA-3072",
+		"5:PQC010:RSA-1024",
+		"8:PQC008:RSA-2048",
+		"9:PQC009:EC P-256",
+		"10:PQC002:ECDH X25519",
+		"11:PQC010:DH-1024",
+		"12:PQC007:DSA",
+		"13:PQC001:RSA-OAEP",
+		"14:PQC001:RSA",
+		"15:PQC001:RSA",
+		"16:PQC004:RSA",
+		"17:PQC003:DH",
+		"18:PQC002:ECDH X25519",
+		"19:PQC006:Ed25519",
+		"20:PQC010:RSA-1024",
+		"21:PQC006:Ed25519",
+		"22:PQC009:EC P-384",
+		"23:PQC009:EC",
+	)
+}
+
+func TestPHPLegacyAlgorithms(t *testing.T) {
+	src := `<?php
+$a = md5($body);
+$b = \sha1_file($path);
+$c = hash('sha1', $body);
+$d = hash_hmac("md5", $body, $secret);
+openssl_sign($data, $sig, $key, OPENSSL_ALGO_SHA1);
+$e = openssl_encrypt($data, 'des-ede3-cbc', $key, OPENSSL_RAW_DATA, $iv);
+$f = openssl_decrypt($data, "RC4", $key);
+$g = mcrypt_encrypt(MCRYPT_3DES, $key, $data, MCRYPT_MODE_CBC, $iv);
+`
+	assertFindings(t, "legacy.php", src,
+		"2:PQC011:MD5",
+		"3:PQC011:SHA-1",
+		"4:PQC011:SHA-1",
+		"5:PQC011:MD5",
+		"6:PQC011:SHA-1",
+		"7:PQC012:3DES",
+		"8:PQC012:RC4",
+		"9:PQC012:3DES",
+	)
+}
+
+func TestPHPLookalikesAreClean(t *testing.T) {
+	src := `<?php
+$a = hash('sha256', $body);
+$b = openssl_encrypt($data, 'aes-256-gcm', $key, 0, $iv, $tag);
+$c = $file->md5();
+$d = Checksum::sha1($path);
+class Hasher { function md5($x) { return $x; } }
+$e = Legacy\md5($x);
+$f = new Sha1();
+$g = $md5($x);
+$h = openssl_pkey_new(['private_key_type' => $type, 'private_key_bits' => 1024]);
+$i = sodium_crypto_secretbox($message, $nonce, $key);
+$j = $request->hash('md5');
+// HMAC-SHA1 (digest length 20)
+`
+	assertFindings(t, "clean.php", src)
 }
