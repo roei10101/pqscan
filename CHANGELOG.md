@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Swift sources (`*.swift`): CryptoKit and swift-crypto keys, `SecKey`
+  attributes and algorithms, CommonCrypto digests and ciphers, and
+  CryptoSwift's digests and RSA keys.
+
 ### Fixed
 
 - `pqscan -version` prints the module version when installed with

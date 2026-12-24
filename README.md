@@ -7,7 +7,7 @@
 
 pqscan finds quantum-vulnerable cryptography in a codebase and tells you what
 to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
-JavaScript/TypeScript, Rust, C#, Ruby, PHP, C/C++ using OpenSSL), TLS
+JavaScript/TypeScript, Rust, C#, Ruby, PHP, Swift, C/C++ using OpenSSL), TLS
 configuration (nginx, Apache httpd, HAProxy, OpenSSL, `java.security`),
 certificates, PEM keys and SSH keys. Every finding is mapped to the NIST post-quantum
 standards: ML-KEM
@@ -233,6 +233,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | C# | `*.cs` | `System.Security.Cryptography`: `RSA`/`ECDsa`/`ECDiffieHellman`/`DSA` `Create` and the `CryptoServiceProvider`/`Cng`/`OpenSsl` classes, `RSAEncryptionPadding`, `RSASignaturePadding`, `MD5`/`SHA1`/`DES`/`TripleDES`, `HashAlgorithmName.MD5`/`SHA1` |
 | Ruby | `*.rb`, `*.rake`, `*.gemspec`, `*.ru` | `openssl`: `PKey::RSA`/`EC`/`DH`/`DSA`, `PKey.generate_key`, ECDH and ECDSA calls, RSA paddings, `Cipher.new` with DES/3DES/RC4; MD5 and SHA-1 through `OpenSSL::Digest`, `OpenSSL::HMAC` and `Digest` |
 | PHP | `*.php`, `*.phtml` | `openssl_pkey_new` options, `openssl_public_encrypt`/`openssl_seal`/`openssl_dh_compute_key` and their counterparts, `OPENSSL_ALGO_MD5`/`SHA1`, DES/3DES/RC4 in `openssl_encrypt`, libsodium `crypto_box`/`kx`/`scalarmult`/`sign`, `md5()`, `sha1()` and `hash()`, phpseclib 3 `createKey` |
+| Swift | `*.swift` | CryptoKit and swift-crypto: `P256`/`P384`/`P521`/`Curve25519` keys, `_RSA`, classical `HPKE` suites, `Insecure.MD5`/`SHA1`; Security framework: `kSecAttrKeyTypeRSA`/`EC` and the RSA, ECDSA and ECDH `SecKeyAlgorithm` members; CommonCrypto `CC_MD5`/`CC_SHA1`, HMAC and DES/3DES/RC4 constants; CryptoSwift `md5()`, `sha1()` and `RSA(keySize:)` |
 | C/C++ | `*.c`, `*.h`, `*.cc`, `*.cpp`, `*.cxx`, `*.hh`, `*.hpp`, `*.hxx` | OpenSSL key generation (`RSA_generate_key_ex`, `EVP_PKEY_CTX_new_id`, `EVP_PKEY_CTX_new_from_name`, …), `SSL_CTX_set1_groups_list` and `SSL_CTX_set_cipher_list` literals, `EVP_md5`/`EVP_sha1`/`EVP_des_*`/`EVP_rc4` |
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys`, `*.jks`, `*.jceks`, `*.keystore`, `*.truststore`, `*.p12`, `*.pfx` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys, every certificate in JKS/JCEKS keystores (no password needed), unencrypted certificate and key bags in PKCS #12 files |
@@ -327,15 +328,15 @@ binary files and files over 2 MiB. It does not follow symbolic links.
 
 - `-tls` checks for `X25519MLKEM768` only; other hybrids such as
   `SecP256r1MLKEM768` are not offered yet.
-- Swift sources are not scanned yet. PHP calls to `openssl_sign` without an
-  algorithm sign with SHA-1, the default, but only an explicit
-  `OPENSSL_ALGO_SHA1` is reported. Ruby is matched on the
-  `openssl` and `digest` standard libraries, so gems with their own
-  primitives (`rbnacl`, `ed25519`) are not covered. C# is matched on
-  `System.Security.Cryptography` class names, so Bouncy Castle for .NET is
-  not covered. Rust is matched on crate and
-  type paths, so a renamed import (`use rsa as r;`) is not seen. C and C++ are covered only
-  where they call the OpenSSL API directly.
+- Sources are matched on API names, so libraries outside the table above are
+  not covered: Bouncy Castle for .NET, for example, or Ruby gems with their own
+  primitives (`rbnacl`, `ed25519`). C and C++ are covered only where they call
+  the OpenSSL API directly, and Objective-C is not scanned.
+- A renamed Rust import (`use rsa as r;`) is not seen.
+- PHP calls to `openssl_sign` without an algorithm sign with SHA-1, the
+  default, but only an explicit `OPENSSL_ALGO_SHA1` is reported.
+- CryptoKit keys in Swift are reported where they are created, not where a
+  function only takes one as a parameter.
 - PKCS #12 parts encrypted with a password are skipped. OpenSSL 3 and
   `keytool` encrypt the certificate bags by default, so a password-protected
   `*.p12` usually yields nothing; pqscan never asks for or guesses passwords.
