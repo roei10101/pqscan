@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `pqscan -version` prints the module version when installed with
+  `go install`, instead of `dev`.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
