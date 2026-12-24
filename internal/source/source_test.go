@@ -33,7 +33,8 @@ func TestMatch(t *testing.T) {
 		"build.gradle.kts": true, "web/app.tsx": true, "lib.mjs": true,
 		"ssl/t1_lib.c": true, "include/tls.h": true, "src/Session.CPP": true, "core.hpp": true,
 		"src/handshake.rs": true, "Crypto/Signer.CS": true,
-		"lib/token.rb": true, "tasks/certs.rake": true, "src/Token.php": true, "views/login.phtml": true, "nginx.conf": false, "README.md": false, "Makefile": false,
+		"lib/token.rb": true, "tasks/certs.rake": true, "src/Token.php": true, "views/login.phtml": true,
+		"Sources/App/Keys.swift": true, "nginx.conf": false, "README.md": false, "Makefile": false,
 	} {
 		if got := d.Match(path); got != want {
 			t.Errorf("Match(%q) = %v, want %v", path, got, want)
@@ -555,4 +556,104 @@ $j = $request->hash('md5');
 // HMAC-SHA1 (digest length 20)
 `
 	assertFindings(t, "clean.php", src)
+}
+
+func TestSwiftCryptoKit(t *testing.T) {
+	src := `import CryptoKit
+
+let signer = P256.Signing.PrivateKey()
+let enclave = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: access)
+let peer = try P384.KeyAgreement.PublicKey(x963Representation: bytes)
+let ed = Curve25519.Signing.PrivateKey()
+let x = Curve25519.KeyAgreement.PrivateKey()
+let suite = HPKE.Ciphersuite.Curve25519_SHA256_ChachaPoly
+let rsa = try _RSA.Signing.PrivateKey(keySize: .bits3072)
+let wrap = try _RSA.Encryption.PublicKey(pemRepresentation: pem)
+let etag = Insecure.MD5.hash(data: body)
+let totp = HMAC<Insecure.SHA1>.authenticationCode(for: counter, using: key)
+`
+	assertFindings(t, "Sources/App/Keys.swift", src,
+		"3:PQC005:ECDSA P-256",
+		"4:PQC002:ECDH P-256",
+		"5:PQC002:ECDH P-384",
+		"6:PQC006:Ed25519",
+		"7:PQC002:ECDH X25519",
+		"8:PQC002:ECDH X25519",
+		"9:PQC004:RSA-3072",
+		"10:PQC001:RSA",
+		"11:PQC011:MD5",
+		"12:PQC011:SHA-1",
+	)
+}
+
+func TestSwiftSecurityFramework(t *testing.T) {
+	src := `import Security
+
+let weak: [String: Any] = [
+    kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+    kSecAttrKeySizeInBits as String: 1024,
+]
+let sizeFirst: [String: Any] = [
+    String(kSecAttrKeySizeInBits): 2048,
+    String(kSecAttrKeyType): kSecAttrKeyTypeRSA,
+]
+params[String(kSecAttrKeyType)] = kSecAttrKeyTypeRSA
+let ec: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256]
+let ct = SecKeyCreateEncryptedData(pub, .rsaEncryptionOAEPSHA256AESGCM, data, &error)
+let old = SecKeyCreateEncryptedData(pub, .rsaEncryptionPKCS1, data, &error)
+let s1 = SecKeyCreateSignature(key, .rsaSignatureMessagePSSSHA256, data, &error)
+let s2 = SecKeyCreateSignature(key, .rsaSignatureDigestPKCS1v15SHA1, data, &error)
+let s3 = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, data, &error)
+let z = SecKeyCopyKeyExchangeResult(key, .ecdhKeyExchangeStandard, peer, params, &error)
+`
+	assertFindings(t, "Keychain.swift", src,
+		"4:PQC010:RSA-1024",
+		"8:PQC008:RSA-2048",
+		"11:PQC008:RSA",
+		"12:PQC009:EC",
+		"13:PQC001:RSA-OAEP",
+		"14:PQC001:RSA",
+		"15:PQC004:RSA-PSS",
+		"16:PQC004:RSA",
+		"16:PQC011:SHA-1",
+		"17:PQC005:ECDSA",
+		"18:PQC002:ECDH",
+	)
+}
+
+func TestSwiftLegacyAlgorithms(t *testing.T) {
+	src := `import CommonCrypto
+
+CC_MD5(bytes, CC_LONG(count), &digest)
+let hash = CC_SHA1
+CCHmac(CCHmacAlgorithm(kCCHmacAlgSHA1), key, key.count, msg, msg.count, &mac)
+CCCrypt(op, CCAlgorithm(kCCAlgorithm3DES), options, key, size, iv, data, n, out, m, &moved)
+CCCrypt(op, CCAlgorithm(kCCAlgorithmDES), options, key, size, iv, data, n, out, m, &moved)
+let name = "avatar".md5()
+let key = try RSA(keySize: 1024)
+`
+	assertFindings(t, "Legacy.swift", src,
+		"3:PQC011:MD5",
+		"4:PQC011:SHA-1",
+		"5:PQC011:SHA-1",
+		"6:PQC012:3DES",
+		"7:PQC012:DES",
+		"8:PQC011:MD5",
+		"9:PQC010:RSA-1024",
+	)
+}
+
+func TestSwiftLookalikesAreClean(t *testing.T) {
+	src := `import CryptoKit
+
+let hybrid = HPKE.Ciphersuite.XWingMLKEM768X25519_SHA256_AES_GCM_256
+let kem = try MLKEM768.PrivateKey()
+let signer = try MLDSA65.PrivateKey()
+func verify(with key: P256.Signing.PublicKey) -> Bool { false }
+var digest = [UInt8](repeating: 0, count: Int(CC_MD5_DIGEST_LENGTH))
+let ok = SHA256.hash(data: body)
+CCCrypt(op, CCAlgorithm(kCCAlgorithmAES), options, key, size, iv, data, n, out, m, &moved)
+let size = [kSecAttrKeySizeInBits as String: 256]
+`
+	assertFindings(t, "Clean.swift", src)
 }

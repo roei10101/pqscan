@@ -32,6 +32,7 @@ const (
 	CSharp     Language = "csharp"
 	Ruby       Language = "ruby"
 	PHP        Language = "php"
+	Swift      Language = "swift"
 )
 
 var extensions = map[string]Language{}
