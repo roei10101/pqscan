@@ -87,14 +87,19 @@ func TestCycloneDXAlgorithms(t *testing.T) {
 	}
 }
 
-func TestCycloneDXTLSIsAProtocol(t *testing.T) {
-	for _, f := range []finding.Finding{
-		finding.New(finding.RuleTLSClassicalGroups, "X25519:prime256v1", "m"),
-		finding.NewTLS(finding.RuleWeakCipher, "DES-CBC3-SHA", "m"),
+func TestCycloneDXProtocols(t *testing.T) {
+	for _, tt := range []struct {
+		f    finding.Finding
+		want string
+	}{
+		{finding.New(finding.RuleTLSClassicalGroups, "X25519:prime256v1", "m"), "tls"},
+		{finding.NewTLS(finding.RuleWeakCipher, "DES-CBC3-SHA", "m"), "tls"},
+		{finding.New(finding.RuleSSHClassicalKex, "curve25519-sha256", "m"), "ssh"},
+		{finding.NewSSH(finding.RuleWeakCipher, "3des-cbc", "m"), "ssh"},
 	} {
-		c := cryptoComponent("ref", f)
-		if c.Crypto.AssetType != "protocol" || c.Crypto.Protocol.Type != "tls" || c.Crypto.Algorithm != nil {
-			t.Errorf("%s: got %+v, want a tls protocol asset", f.Algorithm, c.Crypto)
+		c := cryptoComponent("ref", tt.f)
+		if c.Crypto.AssetType != "protocol" || c.Crypto.Protocol.Type != tt.want || c.Crypto.Algorithm != nil {
+			t.Errorf("%s: got %+v, want a %s protocol asset", tt.f.Algorithm, c.Crypto, tt.want)
 		}
 	}
 }

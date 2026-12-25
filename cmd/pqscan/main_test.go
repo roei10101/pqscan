@@ -116,7 +116,7 @@ func TestInfoFlags(t *testing.T) {
 		t.Errorf("-version: %d %q", code, out)
 	}
 	code, out, _ = runCLI("-list-rules")
-	if code != exitOK || !strings.Contains(out, "PQC013  high") || strings.Count(out, "\n") != 13 {
+	if code != exitOK || !strings.Contains(out, "PQC013  high") || strings.Count(out, "\n") != 14 {
 		t.Errorf("-list-rules: %d\n%s", code, out)
 	}
 	if code, _, errOut := runCLI("-h"); code != exitOK || !strings.Contains(errOut, "Usage: pqscan") {

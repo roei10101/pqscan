@@ -1,7 +1,7 @@
 // Package config checks TLS server and library configuration files (nginx,
-// Apache httpd, HAProxy, OpenSSL and the Java security properties) for
-// classical-only key exchange groups, static RSA key exchange and broken
-// ciphers.
+// Apache httpd, HAProxy, OpenSSL and the Java security properties) and
+// OpenSSH configuration for classical-only key exchange, static RSA key
+// exchange and broken ciphers.
 package config
 
 import (
@@ -19,7 +19,30 @@ type kind int
 const (
 	groupList kind = iota
 	cipherList
+	sshKexList
+	sshCipherList
+	sshMACList
+	sshSignatureList
 )
+
+// check judges the value of a directive called name.
+func (k kind) check(name, value string) []finding.Finding {
+	switch k {
+	case groupList:
+		return CheckGroups(name, value)
+	case cipherList:
+		return CheckCiphers(name, value)
+	case sshKexList:
+		return CheckSSHKex(name, value)
+	case sshCipherList:
+		return CheckSSHCiphers(name, value)
+	case sshMACList:
+		return CheckSSHMACs(name, value)
+	case sshSignatureList:
+		return CheckSSHSignatures(name, value)
+	}
+	return nil
+}
 
 // directive is one configuration setting that pqscan understands. The first
 // capture group of re must be the setting's value.
@@ -54,6 +77,9 @@ func (Detector) Name() string { return "config" }
 
 // Match reports whether the file looks like a supported configuration file.
 func (Detector) Match(path string) bool {
+	if isSSHConfig(path) {
+		return true
+	}
 	base := strings.ToLower(filepath.Base(path))
 	base = strings.TrimSuffix(base, ".template")
 	return configNames[base] || configExts[filepath.Ext(base)]
@@ -63,7 +89,11 @@ func (Detector) Match(path string) bool {
 func (Detector) Scan(display string, content []byte) []finding.Finding {
 	var out []finding.Finding
 	var idx *textpos.Index
-	for _, d := range directives {
+	list := directives
+	if isSSHConfig(display) {
+		list = sshDirectives
+	}
+	for _, d := range list {
 		for _, loc := range d.re.FindAllSubmatchIndex(content, -1) {
 			if idx == nil {
 				idx = textpos.New(content)
@@ -73,13 +103,7 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 				continue
 			}
 			value := unquote(string(content[loc[2]:loc[3]]))
-			var fs []finding.Finding
-			if d.kind == groupList {
-				fs = CheckGroups(d.name, value)
-			} else {
-				fs = CheckCiphers(d.name, value)
-			}
-			for _, f := range fs {
+			for _, f := range d.kind.check(d.name, value) {
 				f.File, f.Line, f.Column = display, line, col
 				f.Snippet = idx.Snippet(line)
 				out = append(out, f)

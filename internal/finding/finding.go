@@ -55,6 +55,8 @@ const (
 	AssetAlgorithm AssetKind = iota
 	// AssetTLS is a TLS setting: a group list, cipher suites or a version.
 	AssetTLS
+	// AssetSSH is an SSH setting: key exchange, cipher, MAC or signature names.
+	AssetSSH
 )
 
 // Finding is one occurrence of quantum-vulnerable or weak cryptography.

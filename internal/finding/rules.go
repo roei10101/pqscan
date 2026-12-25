@@ -32,6 +32,7 @@ const (
 	RuleWeakHash           = "PQC011"
 	RuleWeakCipher         = "PQC012"
 	RuleTLSClassicalGroups = "PQC013"
+	RuleSSHClassicalKex    = "PQC014"
 )
 
 const (
@@ -136,6 +137,15 @@ var catalog = map[string]Rule{
 		Recommendation: "Put X25519MLKEM768 first in the group list (supported by OpenSSL 3.5+ and " +
 			"Go 1.24+) and keep X25519 as a fallback for older clients.",
 	},
+	RuleSSHClassicalKex: {
+		ID: RuleSSHClassicalKex, Name: "ssh-classical-kex", Severity: SeverityHigh,
+		Summary: "SSH key exchange without a post-quantum hybrid",
+		Rationale: "Every offered method is classical (ECDH or finite-field DH), so recorded " +
+			"sessions are exposed to harvest-now-decrypt-later attacks.",
+		Recommendation: "Remove the KexAlgorithms override to get OpenSSH's defaults, which prefer a " +
+			"hybrid since 9.0, or put mlkem768x25519-sha256 (OpenSSH 9.9+) and " +
+			"sntrup761x25519-sha512@openssh.com (8.5+) first.",
+	},
 }
 
 // Lookup returns the rule with the given ID.
@@ -168,8 +178,11 @@ func New(ruleID, algorithm, message string) Finding {
 		Message:        message,
 		Recommendation: r.Recommendation,
 	}
-	if ruleID == RuleTLSClassicalGroups {
+	switch ruleID {
+	case RuleTLSClassicalGroups:
 		f.Asset = AssetTLS
+	case RuleSSHClassicalKex:
+		f.Asset = AssetSSH
 	}
 	return f
 }
@@ -179,5 +192,13 @@ func New(ruleID, algorithm, message string) Finding {
 func NewTLS(ruleID, suites, message string) Finding {
 	f := New(ruleID, suites, message)
 	f.Asset = AssetTLS
+	return f
+}
+
+// NewSSH is New for findings about SSH algorithm names, whose rules also
+// cover algorithms used outside SSH.
+func NewSSH(ruleID, algorithms, message string) Finding {
+	f := New(ruleID, algorithms, message)
+	f.Asset = AssetSSH
 	return f
 }

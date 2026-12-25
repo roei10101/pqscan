@@ -141,8 +141,12 @@ func cryptoComponent(ref string, f finding.Finding) cdxComponent {
 			{"pqscan:recommendation", f.Recommendation},
 		},
 	}
-	if f.Asset == finding.AssetTLS {
+	switch f.Asset {
+	case finding.AssetTLS:
 		c.Crypto = &cdxCrypto{AssetType: "protocol", Protocol: &cdxProtocol{Type: "tls"}}
+		return c
+	case finding.AssetSSH:
+		c.Crypto = &cdxCrypto{AssetType: "protocol", Protocol: &cdxProtocol{Type: "ssh"}}
 		return c
 	}
 	c.Crypto = &cdxCrypto{AssetType: "algorithm", Algorithm: &cdxAlgorithm{
