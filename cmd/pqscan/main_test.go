@@ -182,3 +182,12 @@ func TestTLSProbeErrors(t *testing.T) {
 		t.Errorf("zero timeout: exit %d", code)
 	}
 }
+
+func TestSSHProbeErrors(t *testing.T) {
+	// A TLS server is reachable but does not speak SSH.
+	addr := tlsServer(t, tls.X25519)
+	code, _, errOut := runCLI("-ssh", addr, "-timeout", "2s")
+	if code != exitError || !strings.Contains(errOut, "-ssh "+addr) {
+		t.Errorf("exit %d, stderr %s", code, errOut)
+	}
+}

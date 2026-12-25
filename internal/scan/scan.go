@@ -66,8 +66,8 @@ type Result struct {
 	Findings []finding.Finding
 	// FilesScanned counts files that at least one detector inspected.
 	FilesScanned int
-	// EndpointsProbed counts live TLS endpoints whose findings were added
-	// to this result (pqscan -tls).
+	// EndpointsProbed counts live TLS and SSH endpoints whose findings were
+	// added to this result (pqscan -tls and -ssh).
 	EndpointsProbed int
 	// Warnings lists files that could not be read. They do not fail the scan.
 	Warnings []string
