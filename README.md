@@ -9,7 +9,7 @@ pqscan finds quantum-vulnerable cryptography in a codebase and tells you what
 to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
 JavaScript/TypeScript, Rust, C#, Ruby, PHP, Swift, C/C++ using OpenSSL), TLS
 configuration (nginx, Apache httpd, HAProxy, OpenSSL, `java.security`),
-certificates, PEM keys and SSH keys. Every finding is mapped to the NIST post-quantum
+OpenSSH configuration, certificates, PEM keys and SSH keys. Every finding is mapped to the NIST post-quantum
 standards: ML-KEM
 ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) for key
 establishment, and ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final))
@@ -77,11 +77,11 @@ make build
 
 ```text
 pqscan [flags] [path ...]
-pqscan [flags] -tls host:port [path ...]
+pqscan [flags] [-tls host:port ...] [-ssh host[:port] ...] [path ...]
 ```
 
 Paths can be directories or single files and default to the current
-directory (unless only `-tls` endpoints are given).
+directory (unless only `-tls` or `-ssh` endpoints are given).
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -91,7 +91,8 @@ directory (unless only `-tls` endpoints are given).
 | `-min-severity severity` | `info` | Leave out findings below this severity |
 | `-exclude glob` | | Skip matching files or directories; repeatable and comma-separated |
 | `-tls host:port` | | Probe a live TLS endpoint; repeatable and comma-separated |
-| `-timeout duration` | `10s` | Per-handshake timeout for `-tls` |
+| `-ssh host[:port]` | | Probe a live SSH server (port 22 by default); repeatable and comma-separated |
+| `-timeout duration` | `10s` | Per-connection timeout for `-tls` and `-ssh` |
 | `-max-file-size bytes` | `2097152` | Skip larger files (`0` for no limit) |
 | `-list-rules` | | Print the rule catalog |
 | `-version` | | Print the version |
@@ -214,6 +215,7 @@ ct = partner_key.encrypt(secret, padding.OAEP(...))
 | PQC011 | high | weak-hash | MD5 and SHA-1, including in certificate signatures |
 | PQC012 | critical | weak-cipher | DES, 3DES, RC4, NULL and export-grade ciphers |
 | PQC013 | high | tls-classical-groups | TLS group lists with no ML-KEM hybrid |
+| PQC014 | high | ssh-classical-kex | SSH key exchange with no post-quantum hybrid |
 
 **Severity model.** Key establishment ranks above signatures. Recorded
 ciphertext is exposed to harvest-now-decrypt-later today. A signature can only
@@ -236,6 +238,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | Swift | `*.swift` | CryptoKit and swift-crypto: `P256`/`P384`/`P521`/`Curve25519` keys, `_RSA`, classical `HPKE` suites, `Insecure.MD5`/`SHA1`; Security framework: `kSecAttrKeyTypeRSA`/`EC` and the RSA, ECDSA and ECDH `SecKeyAlgorithm` members; CommonCrypto `CC_MD5`/`CC_SHA1`, HMAC and DES/3DES/RC4 constants; CryptoSwift `md5()`, `sha1()` and `RSA(keySize:)` |
 | C/C++ | `*.c`, `*.h`, `*.cc`, `*.cpp`, `*.cxx`, `*.hh`, `*.hpp`, `*.hxx` | OpenSSL key generation (`RSA_generate_key_ex`, `EVP_PKEY_CTX_new_id`, `EVP_PKEY_CTX_new_from_name`, …), `SSL_CTX_set1_groups_list` and `SSL_CTX_set_cipher_list` literals, `EVP_md5`/`EVP_sha1`/`EVP_des_*`/`EVP_rc4` |
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
+| SSH config | `sshd_config`, `ssh_config`, `*.conf` in their `.d` directories, `.ssh/config` | `KexAlgorithms`, `Ciphers`, `MACs`, and SHA-1 or DSA in `HostKeyAlgorithms`, `PubkeyAcceptedAlgorithms`, `HostbasedAcceptedAlgorithms` and `CASignatureAlgorithms` |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys`, `*.jks`, `*.jceks`, `*.keystore`, `*.truststore`, `*.p12`, `*.pfx` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys, every certificate in JKS/JCEKS keystores (no password needed), unencrypted certificate and key bags in PKCS #12 files |
 
 ### Live TLS endpoints
@@ -264,6 +267,27 @@ that stop at TLS 1.2 or refuse the hybrid group get PQC013, and every
 certificate in the chain is classified like a certificate file. The chain
 is not verified: the goal is an inventory, so self-signed and expired
 certificates are reported too. SNI is taken from the host name.
+
+### Live SSH servers
+
+`-ssh` asks the same question of an SSH server. OpenSSH has preferred a
+post-quantum hybrid since 9.0, but an older server, an appliance or a
+hardening guide's `KexAlgorithms` line can still leave only classical
+methods:
+
+```console
+$ pqscan -ssh bastion.example.com
+HIGH      PQC014  bastion.example.com:22:1:1
+                  curve25519-sha256, curve25519-sha256@libssh.org, ecdh-sha2-nistp256, …: endpoint offers only classical key exchange
+                  fix: Remove the KexAlgorithms override to get OpenSSH's defaults, which prefer a hybrid since 9.0, or put mlkem768x25519-sha256 (OpenSSH 9.9+) and sntrup761x25519-sha512@openssh.com (8.5+) first.
+
+1 findings in 1 of 1 scanned files and endpoints (1 high).
+```
+
+An SSH server sends its algorithm lists in the clear as soon as a client
+connects, so pqscan reads them and disconnects. It needs no credentials and
+never starts a login. OpenSSH still offers `hmac-sha1` by default, which is
+reported as PQC011.
 
 By default pqscan skips VCS metadata, dependency and build directories
 (`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `target`, …),
@@ -297,6 +321,8 @@ binary files and files over 2 MiB. It does not follow symbolic links.
 - `internal/keys` parses key material with `crypto/x509` and small readers
   for the SSH wire format, Java keystores and PKCS #12 (`encoding/asn1`),
   so the binary stays free of third-party dependencies.
+- `internal/sshprobe` reads the algorithm offer of a live SSH server for
+  `-ssh`; `internal/config` judges it like a config file.
 - `internal/tlsprobe` handshakes with live endpoints for `-tls` and hands
   the presented chain to `internal/keys`.
 - `internal/finding` owns the rule catalog: severities, rationale and the
@@ -315,6 +341,9 @@ binary files and files over 2 MiB. It does not follow symbolic links.
   and Go 1.24 already default to X25519MLKEM768, and pinning the defaults
   would make pqscan nag about configs that are already correct. An explicit
   list without a hybrid *is* flagged, because it switches that default off.
+- **OpenSSH list prefixes are honoured.** `KexAlgorithms +...` and `^...` keep
+  the defaults, so they are not flagged for lacking a hybrid; a full list
+  without one is, and so is a `-...` list that removes all of them.
 - **Cipher keywords are not expanded.** `HIGH` or `ALL` would need the exact
   OpenSSL version's expansion tables. Only explicitly named suites are judged.
 - **Gating is opt-in.** `-fail-on` defaults to `none`, so a first run on a
@@ -328,6 +357,10 @@ binary files and files over 2 MiB. It does not follow symbolic links.
 
 - `-tls` checks for `X25519MLKEM768` only; other hybrids such as
   `SecP256r1MLKEM768` are not offered yet.
+- `-ssh` does not see the server's host keys, which are only sent during the
+  key exchange. For SSH config files pqscan assumes the defaults of a current
+  OpenSSH, so the file of a server older than 9.0 can look clean; probe it
+  with `-ssh` instead.
 - Sources are matched on API names, so libraries outside the table above are
   not covered: Bouncy Castle for .NET, for example, or Ruby gems with their own
   primitives (`rbnacl`, `ed25519`). C and C++ are covered only where they call

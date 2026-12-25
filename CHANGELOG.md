@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Swift sources (`*.swift`): CryptoKit and swift-crypto keys, `SecKey`
   attributes and algorithms, CommonCrypto digests and ciphers, and
   CryptoSwift's digests and RSA keys.
+- OpenSSH configuration (`sshd_config`, `ssh_config`, their `.d` drop-ins and
+  `.ssh/config`): new rule PQC014 for key exchange without a post-quantum
+  hybrid, plus 1024-bit groups, SHA-1, MD5, DSA, 3DES and RC4 in the
+  algorithm lists.
+- `-ssh host[:port]` probes live SSH servers and judges the algorithms they
+  offer, without logging in.
 
 ### Fixed
 
