@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   algorithm lists.
 - `-ssh host[:port]` probes live SSH servers and judges the algorithms they
   offer, without logging in.
+- `-baseline report.json` leaves out the findings an earlier JSON report
+  lists, so that `-fail-on` only reacts to new ones. Findings are matched
+  without their line number. The GitHub Action has a `baseline` input.
 
 ### Fixed
 

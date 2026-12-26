@@ -89,6 +89,7 @@ directory (unless only `-tls` or `-ssh` endpoints are given).
 | `-o file` | stdout | Write the report to a file |
 | `-fail-on severity` | `none` | Exit 1 if any finding is at or above this severity |
 | `-min-severity severity` | `info` | Leave out findings below this severity |
+| `-baseline file` | | Leave out findings that an earlier JSON report lists ([more](#adopting-pqscan-with-a-baseline)) |
 | `-exclude glob` | | Skip matching files or directories; repeatable and comma-separated |
 | `-tls host:port` | | Probe a live TLS endpoint; repeatable and comma-separated |
 | `-ssh host[:port]` | | Probe a live SSH server (port 22 by default); repeatable and comma-separated |
@@ -123,6 +124,7 @@ steps:
 | `fail-on` | `none` | Fail the step on a finding at or above this severity |
 | `min-severity` | `info` | Leave out findings below this severity |
 | `exclude` | | Comma-separated globs to skip |
+| `baseline` | | JSON report of known findings to leave out; newer than v0.5.0 |
 | `upload-sarif` | `true` | Upload the report to code scanning |
 | `sarif-file` | `pqscan.sarif` | Where to write the report |
 | `category` | `pqscan` | Code scanning category |
@@ -293,6 +295,27 @@ By default pqscan skips VCS metadata, dependency and build directories
 (`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `target`, …),
 binary files and files over 2 MiB. It does not follow symbolic links.
 
+### Adopting pqscan with a baseline
+
+Migrating existing cryptography takes a while, and a gate that is red from
+the first day gets switched off. Record what is there, commit the file, and
+let the build fail only on what is added:
+
+```sh
+pqscan -format json -o pqscan-baseline.json .
+pqscan -baseline pqscan-baseline.json -fail-on high .
+```
+
+A finding is known if its file, rule, algorithm and source line match, so
+code can move within a file. Editing the line itself, renaming the file or
+adding a second copy of the line makes it new. File names are
+compared as reported: run both commands with the same paths. Write the
+baseline again after fixing findings, so that they cannot come back unnoticed.
+
+Known findings are left out of every output format; the text and JSON reports
+say how many there were. For a complete inventory (CBOM), run without
+`-baseline`.
+
 ## How it works
 
 ```text
@@ -325,6 +348,8 @@ binary files and files over 2 MiB. It does not follow symbolic links.
   `-ssh`; `internal/config` judges it like a config file.
 - `internal/tlsprobe` handshakes with live endpoints for `-tls` and hands
   the presented chain to `internal/keys`.
+- `internal/baseline` matches findings against an earlier report for
+  `-baseline`.
 - `internal/finding` owns the rule catalog: severities, rationale and the
   recommended replacement, shared by every output format.
 
