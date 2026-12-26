@@ -19,6 +19,9 @@ inputs:
   exclude:
     description: Comma-separated globs of files or directories to skip
     default: ""
+  baseline:
+    description: JSON report whose findings are known and left out, so that only new ones count
+    default: ""
   upload-sarif:
     description: Upload the SARIF report to code scanning (needs security-events write permission)
     default: "true"
@@ -64,12 +67,16 @@ runs:
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_MIN_SEVERITY: ${{ inputs.min-severity }}
         INPUT_EXCLUDE: ${{ inputs.exclude }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
         SARIF_FILE: ${{ inputs.sarif-file }}
       run: |
         read -ra paths <<< "$INPUT_PATH"
         args=(-format sarif -o "$SARIF_FILE" -min-severity "$INPUT_MIN_SEVERITY" -fail-on "$INPUT_FAIL_ON")
         if [ -n "$INPUT_EXCLUDE" ]; then
           args+=(-exclude "$INPUT_EXCLUDE")
+        fi
+        if [ -n "$INPUT_BASELINE" ]; then
+          args+=(-baseline "$INPUT_BASELINE")
         fi
 
         # Exit 1 means the gate tripped. Keep going so the report is still

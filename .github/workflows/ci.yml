@@ -119,6 +119,19 @@ jobs:
           OUTCOME: ${{ steps.gate.outcome }}
         run: test "$OUTCOME" = failure
 
+      - name: Record a baseline
+        run: |
+          "$RUNNER_TEMP/pqscan" -format json -o baseline.json examples/legacy-service
+
+      - name: Known findings do not trip the gate
+        uses: ./
+        with:
+          path: examples/legacy-service
+          fail-on: high
+          baseline: baseline.json
+          upload-sarif: "false"
+          sarif-file: known.sarif
+
   # Scan this repository with the freshly built binary and publish the
   # result to code scanning. Test fixtures and the deliberately vulnerable
   # example are excluded.
