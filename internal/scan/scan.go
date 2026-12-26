@@ -69,6 +69,9 @@ type Result struct {
 	// EndpointsProbed counts live TLS and SSH endpoints whose findings were
 	// added to this result (pqscan -tls and -ssh).
 	EndpointsProbed int
+	// Baselined counts findings left out because a baseline lists them
+	// (pqscan -baseline).
+	Baselined int
 	// Warnings lists files that could not be read. They do not fail the scan.
 	Warnings []string
 }

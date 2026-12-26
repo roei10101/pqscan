@@ -104,12 +104,16 @@ func (e *errWriter) printf(format string, args ...any) {
 }
 
 func summaryLine(res scan.Result) string {
-	if len(res.Findings) == 0 {
-		scope := fmt.Sprintf("%d files scanned", res.FilesScanned)
-		if res.EndpointsProbed > 0 {
-			scope += fmt.Sprintf(", %d endpoints probed", res.EndpointsProbed)
+	if res.Baselined > 0 {
+		known := fmt.Sprintf(" %d more in the baseline.", res.Baselined)
+		res.Baselined = 0
+		if len(res.Findings) == 0 {
+			return fmt.Sprintf("No new findings (%s).", scope(res)) + known
 		}
-		return fmt.Sprintf("No quantum-vulnerable cryptography found (%s).", scope)
+		return summaryLine(res) + known
+	}
+	if len(res.Findings) == 0 {
+		return fmt.Sprintf("No quantum-vulnerable cryptography found (%s).", scope(res))
 	}
 	counts := Counts(res.Findings)
 	var parts []string
@@ -128,6 +132,15 @@ func summaryLine(res scan.Result) string {
 	}
 	return fmt.Sprintf("%d findings in %d of %d %s (%s).",
 		len(res.Findings), len(files), targets, what, strings.Join(parts, ", "))
+}
+
+// scope says how much was looked at.
+func scope(res scan.Result) string {
+	s := fmt.Sprintf("%d files scanned", res.FilesScanned)
+	if res.EndpointsProbed > 0 {
+		s += fmt.Sprintf(", %d endpoints probed", res.EndpointsProbed)
+	}
+	return s
 }
 
 // Counts tallies findings by severity name.
@@ -160,6 +173,7 @@ type jsonReport struct {
 	Version      string            `json:"version"`
 	FilesScanned int               `json:"files_scanned"`
 	Endpoints    int               `json:"endpoints_probed,omitempty"`
+	Baselined    int               `json:"baselined,omitempty"`
 	Summary      map[string]int    `json:"summary"`
 	Findings     []finding.Finding `json:"findings"`
 	Warnings     []string          `json:"warnings,omitempty"`
@@ -178,6 +192,7 @@ func JSON(w io.Writer, res scan.Result, meta Meta) error {
 		Version:      meta.Version,
 		FilesScanned: res.FilesScanned,
 		Endpoints:    res.EndpointsProbed,
+		Baselined:    res.Baselined,
 		Summary:      Counts(res.Findings),
 		Findings:     findings,
 		Warnings:     res.Warnings,

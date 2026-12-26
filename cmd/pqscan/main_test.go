@@ -95,6 +95,38 @@ func TestSARIFToFile(t *testing.T) {
 	}
 }
 
+func TestBaselineGatesOnlyNewFindings(t *testing.T) {
+	root := project(t)
+	base := filepath.Join(t.TempDir(), "baseline.json")
+	if code, _, errOut := runCLI("-format", "json", "-o", base, root); code != exitOK {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	code, out, _ := runCLI("-baseline", base, "-fail-on", "info", root)
+	if code != exitOK || !strings.Contains(out, "No new findings (2 files scanned). 2 more in the baseline.") {
+		t.Errorf("exit %d for an unchanged project:\n%s", code, out)
+	}
+
+	// The known call moves down and a second one is added.
+	src := "package main\n\n// comment\nvar _ = ed25519.Sign\n\nvar verify = ed25519.Verify\n"
+	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = runCLI("-baseline", base, "-fail-on", "info", root)
+	if code != exitFindings || !strings.Contains(out, "main.go:6:") || strings.Contains(out, "main.go:4:") {
+		t.Errorf("exit %d, want only the new call reported:\n%s", code, out)
+	}
+}
+
+func TestBaselineErrors(t *testing.T) {
+	root := project(t)
+	for _, path := range []string{filepath.Join(root, "missing.json"), filepath.Join(root, "nginx.conf")} {
+		if code, _, errOut := runCLI("-baseline", path, root); code != exitError || !strings.Contains(errOut, "-baseline: ") {
+			t.Errorf("%s: exit %d: %s", path, code, errOut)
+		}
+	}
+}
+
 func TestUsageErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{"-format", "xml", "."},

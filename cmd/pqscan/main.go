@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/roei10101/pqscan/internal/baseline"
 	"github.com/roei10101/pqscan/internal/finding"
 	"github.com/roei10101/pqscan/internal/report"
 	"github.com/roei10101/pqscan/internal/scan"
@@ -74,6 +75,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		maxSize     = fs.Int64("max-file-size", 2<<20, "skip files larger than `bytes` (0 for no limit)")
 		listRules   = fs.Bool("list-rules", false, "print the rule catalog and exit")
 		showVersion = fs.Bool("version", false, "print the version and exit")
+		baseFile    = fs.String("baseline", "", "leave out findings that the JSON report in `file` already lists")
 		timeout     = fs.Duration("timeout", 10*time.Second, "per-connection `timeout` for -tls and -ssh")
 		exclude     listFlag
 		tlsAddrs    listFlag
@@ -121,6 +123,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, "-timeout: must be positive, got %s", *timeout)
 	}
 
+	// Read the baseline before scanning: a wrong file should fail at once,
+	// and -o may be about to replace it.
+	known, err := readBaseline(*baseFile)
+	if err != nil {
+		return fail(stderr, "-baseline: %v", err)
+	}
+
 	var res scan.Result
 	roots := fs.Args()
 	if len(roots) == 0 && len(tlsAddrs)+len(sshAddrs) == 0 {
@@ -156,6 +165,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	res.Findings, res.Baselined = known.Filter(res.Findings)
+
 	if err := writeReport(*output, stdout, outFormat, res); err != nil {
 		return fail(stderr, "%v", err)
 	}
@@ -167,6 +178,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return exitOK
+}
+
+// readBaseline loads the report at path. Without a path the baseline is empty
+// and filters nothing.
+func readBaseline(path string) (baseline.Baseline, error) {
+	if path == "" {
+		return nil, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	b, err := baseline.Read(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return b, nil
 }
 
 func writeReport(path string, stdout io.Writer, format report.Format, res scan.Result) (err error) {

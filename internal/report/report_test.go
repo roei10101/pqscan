@@ -124,6 +124,20 @@ func TestSummaryCountsProbedEndpoints(t *testing.T) {
 	}
 }
 
+func TestSummaryCountsBaselinedFindings(t *testing.T) {
+	res := sample()
+	res.Baselined = 3
+	plain := res
+	plain.Baselined = 0
+	if got, want := summaryLine(res), summaryLine(plain)+" 3 more in the baseline."; got != want {
+		t.Errorf("summary = %q, want %q", got, want)
+	}
+	got := summaryLine(scan.Result{FilesScanned: 5, Baselined: 3})
+	if want := "No new findings (5 files scanned). 3 more in the baseline."; got != want {
+		t.Errorf("summary = %q, want %q", got, want)
+	}
+}
+
 func TestParseFormat(t *testing.T) {
 	if f, err := ParseFormat("sarif"); err != nil || f != FormatSARIF {
 		t.Errorf("sarif: got %q, %v", f, err)
