@@ -657,3 +657,60 @@ let size = [kSecAttrKeySizeInBits as String: 256]
 `
 	assertFindings(t, "Clean.swift", src)
 }
+
+func TestJOSEIdentifiersInEveryLanguage(t *testing.T) {
+	for file, src := range map[string]string{
+		"a.go":    `jwt.WithValidMethods([]string{"RS256", "ES256"})`,
+		"a.py":    `claims = jwt.decode(token, key, algorithms=["RS256", "ES256"])`,
+		"A.java":  `static final List<String> ALGS = List.of("RS256", "ES256");`,
+		"a.ts":    `jwt.verify(token, key, { algorithms: ['RS256', 'ES256'] })`,
+		"a.c":     `const char *algs[] = {"RS256", "ES256"};`,
+		"a.rs":    `let algs = ["RS256", "ES256"];`,
+		"A.cs":    `ValidAlgorithms = new[] { "RS256", "ES256" },`,
+		"a.rb":    `JWT.decode token, key, true, { algorithms: ['RS256', 'ES256'] }`,
+		"a.php":   `$algs = ['RS256', 'ES256'];`,
+		"A.swift": `let algs = ["RS256", "ES256"]`,
+	} {
+		assertFindings(t, file, src, "1:PQC004:RSA", "1:PQC005:ECDSA")
+	}
+}
+
+func TestJOSEAlgorithms(t *testing.T) {
+	src := `jwt.encode(claims, key, algorithm="PS384")
+jwt.encode(claims, key, algorithm="ES256K")
+jwt.encode(claims, key, algorithm="EdDSA")
+header = {"alg": "EdDSA", "typ": "JWT"}
+header["alg"] = "RSA-OAEP"
+header = {"alg": "RSA-OAEP-256", "enc": "A256GCM"}
+header = {"alg": "RSA1_5"}
+header = {"alg": "ECDH-ES"}
+header = {"alg": "ECDH-ES+A256KW"}
+`
+	assertFindings(t, "token.py", src,
+		"1:PQC004:RSA-PSS",
+		"2:PQC005:ECDSA",
+		"3:PQC006:EdDSA",
+		"4:PQC006:EdDSA",
+		"5:PQC001:RSA-OAEP",
+		"6:PQC001:RSA-OAEP",
+		"7:PQC001:RSA",
+		"8:PQC002:ECDH",
+		"9:PQC002:ECDH",
+	)
+}
+
+func TestJOSELookalikesAreClean(t *testing.T) {
+	assertFindings(t, "token.py", `jwt.encode(claims, secret, algorithm="HS256")
+jwt.encode(claims, key, algorithm="ML-DSA-65")
+header = {"alg": "A256KW", "enc": "A256GCM"}
+target = "ES2020"
+digest = "SHA256"
+name = "RS2560"
+`)
+}
+
+// Names that JOSE shares with Web Crypto and the JCA are reported once.
+func TestJOSEDoesNotRepeatOtherRules(t *testing.T) {
+	assertFindings(t, "a.ts", `crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, data)`, "1:PQC001:RSA-OAEP")
+	assertFindings(t, "A.java", `Signature.getInstance("EdDSA")`, "1:PQC006:EdDSA")
+}
