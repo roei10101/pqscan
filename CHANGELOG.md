@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- JSON Web Token algorithms in every supported language: JOSE names such as
+  `"RS256"` and `"ES256"`, and the constants of the common JWT libraries. A
+  gate with `-fail-on medium` or stricter may trip after the update.
 - Swift sources (`*.swift`): CryptoKit and swift-crypto keys, `SecKey`
   attributes and algorithms, CommonCrypto digests and ciphers, and
   CryptoSwift's digests and RSA keys.

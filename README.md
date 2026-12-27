@@ -7,9 +7,10 @@
 
 pqscan finds quantum-vulnerable cryptography in a codebase and tells you what
 to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
-JavaScript/TypeScript, Rust, C#, Ruby, PHP, Swift, C/C++ using OpenSSL), TLS
-configuration (nginx, Apache httpd, HAProxy, OpenSSL, `java.security`),
-OpenSSH configuration, certificates, PEM keys and SSH keys. Every finding is mapped to the NIST post-quantum
+JavaScript/TypeScript, Rust, C#, Ruby, PHP, Swift, C/C++ using OpenSSL) and the
+JSON Web Token algorithms in it, TLS configuration (nginx, Apache httpd,
+HAProxy, OpenSSL, `java.security`), OpenSSH configuration, certificates, PEM
+keys and SSH keys. Every finding is mapped to the NIST post-quantum
 standards: ML-KEM
 ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) for key
 establishment, and ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final))
@@ -239,6 +240,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | PHP | `*.php`, `*.phtml` | `openssl_pkey_new` options, `openssl_public_encrypt`/`openssl_seal`/`openssl_dh_compute_key` and their counterparts, `OPENSSL_ALGO_MD5`/`SHA1`, DES/3DES/RC4 in `openssl_encrypt`, libsodium `crypto_box`/`kx`/`scalarmult`/`sign`, `md5()`, `sha1()` and `hash()`, phpseclib 3 `createKey` |
 | Swift | `*.swift` | CryptoKit and swift-crypto: `P256`/`P384`/`P521`/`Curve25519` keys, `_RSA`, classical `HPKE` suites, `Insecure.MD5`/`SHA1`; Security framework: `kSecAttrKeyTypeRSA`/`EC` and the RSA, ECDSA and ECDH `SecKeyAlgorithm` members; CommonCrypto `CC_MD5`/`CC_SHA1`, HMAC and DES/3DES/RC4 constants; CryptoSwift `md5()`, `sha1()` and `RSA(keySize:)` |
 | C/C++ | `*.c`, `*.h`, `*.cc`, `*.cpp`, `*.cxx`, `*.hh`, `*.hpp`, `*.hxx` | OpenSSL key generation (`RSA_generate_key_ex`, `EVP_PKEY_CTX_new_id`, `EVP_PKEY_CTX_new_from_name`, …), `SSL_CTX_set1_groups_list` and `SSL_CTX_set_cipher_list` literals, `EVP_md5`/`EVP_sha1`/`EVP_des_*`/`EVP_rc4` |
+| JSON Web Tokens | every source file above | JOSE algorithm names in quotes: `RS*`, `PS*`, `ES*`, `EdDSA`, `RSA-OAEP*`, `RSA1_5`, `ECDH-ES*`; the constants of golang-jwt, go-jose, jwx, python-jose, Nimbus, JJWT, Spring Security, Auth0 java-jwt, `jsonwebtoken` (Rust), Microsoft.IdentityModel, lcobucci/jwt, web-token, libjwt and JWTKit |
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
 | SSH config | `sshd_config`, `ssh_config`, `*.conf` in their `.d` directories, `.ssh/config` | `KexAlgorithms`, `Ciphers`, `MACs`, and SHA-1 or DSA in `HostKeyAlgorithms`, `PubkeyAcceptedAlgorithms`, `HostbasedAcceptedAlgorithms` and `CASignatureAlgorithms` |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys`, `*.jks`, `*.jceks`, `*.keystore`, `*.truststore`, `*.p12`, `*.pfx` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys, every certificate in JKS/JCEKS keystores (no password needed), unencrypted certificate and key bags in PKCS #12 files |
@@ -390,6 +392,11 @@ say how many there were. For a complete inventory (CBOM), run without
   not covered: Bouncy Castle for .NET, for example, or Ruby gems with their own
   primitives (`rbnacl`, `ed25519`). C and C++ are covered only where they call
   the OpenSSL API directly, and Objective-C is not scanned.
+- JSON Web Token algorithms are reported wherever they are named, so a list of
+  algorithms that a verifier accepts counts like a signing call. `EdDSA` and
+  `RSA-OAEP` in quotes only count directly after an `alg` or `algorithm` key.
+  Algorithms set outside the code, in a JWKS or an identity provider, are not
+  seen.
 - A renamed Rust import (`use rsa as r;`) is not seen.
 - PHP calls to `openssl_sign` without an algorithm sign with SHA-1, the
   default, but only an explicit `OPENSSL_ALGO_SHA1` is reported.
