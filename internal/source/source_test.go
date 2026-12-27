@@ -714,3 +714,50 @@ func TestJOSEDoesNotRepeatOtherRules(t *testing.T) {
 	assertFindings(t, "a.ts", `crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, data)`, "1:PQC001:RSA-OAEP")
 	assertFindings(t, "A.java", `Signature.getInstance("EdDSA")`, "1:PQC006:EdDSA")
 }
+
+func TestJWTLibraryConstants(t *testing.T) {
+	tests := []struct{ file, src, want string }{
+		{"a.go", `jwt.NewWithClaims(jwt.SigningMethodRS256, claims)`, "PQC004:RSA"},
+		{"a.go", `jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)`, "PQC006:EdDSA"},
+		{"a.go", `jose.SigningKey{Algorithm: jose.PS256, Key: key}`, "PQC004:RSA-PSS"},
+		{"a.go", `jose.Recipient{Algorithm: jose.ECDH_ES_A128KW, Key: key}`, "PQC002:ECDH"},
+		{"a.go", `jwt.Sign(tok, jwt.WithKey(jwa.ES256(), key))`, "PQC005:ECDSA"},
+		{"a.go", `jwt.Sign(tok, jwt.WithKey(jwa.EdDSAEd25519(), key))`, "PQC006:EdDSA"},
+		{"a.py", `jws.sign(payload, key, algorithm=ALGORITHMS.RS256)`, "PQC004:RSA"},
+		{"A.java", `new JWSHeader(JWSAlgorithm.ES256K)`, "PQC005:ECDSA"},
+		{"A.java", `new JWEHeader(JWEAlgorithm.RSA_OAEP_256, enc)`, "PQC001:RSA-OAEP"},
+		{"A.java", `builder.signWith(key, SignatureAlgorithm.RS512)`, "PQC004:RSA"},
+		{"A.kt", `builder.signWith(key, Jwts.SIG.EdDSA)`, "PQC006:EdDSA"},
+		{"A.java", `Algorithm.RSA256(publicKey, privateKey)`, "PQC004:RSA"},
+		{"A.java", `Algorithm.ECDSA384(publicKey, privateKey)`, "PQC005:ECDSA"},
+		{"a.rs", `encode(&Header::new(Algorithm::ES256), &claims, &key)`, "PQC005:ECDSA"},
+		{"A.cs", `new SigningCredentials(key, SecurityAlgorithms.RsaSha256Signature)`, "PQC004:RSA"},
+		{"A.cs", `new SigningCredentials(key, SecurityAlgorithms.RsaSsaPssSha256)`, "PQC004:RSA-PSS"},
+		{"A.cs", `new SigningCredentials(key, SecurityAlgorithms.EcdsaSha256)`, "PQC005:ECDSA"},
+		{"A.cs", `new EncryptingCredentials(key, SecurityAlgorithms.RsaOAEP, enc)`, "PQC001:RSA-OAEP"},
+		{"a.php", `use Lcobucci\JWT\Signer\Rsa\Sha256;`, "PQC004:RSA"},
+		{"a.php", `use Lcobucci\JWT\Signer\Ecdsa\Sha256;`, "PQC005:ECDSA"},
+		{"a.php", `use Lcobucci\JWT\Signer\Eddsa;`, "PQC006:EdDSA"},
+		{"a.php", `use Jose\Component\Signature\Algorithm\PS256;`, "PQC004:RSA-PSS"},
+		{"a.c", `jwt_set_alg(jwt, JWT_ALG_RS256, key, len);`, "PQC004:RSA"},
+		{"a.c", `jwt_builder_setkey(builder, JWT_ALG_EDDSA, item);`, "PQC006:EdDSA"},
+		{"A.swift", `signers.use(.es256(key: key))`, "PQC005:ECDSA"},
+	}
+	for _, tt := range tests {
+		assertFindings(t, tt.file, tt.src, "1:"+tt.want)
+	}
+}
+
+func TestJWTLibraryConstantsForSymmetricKeysAreClean(t *testing.T) {
+	for file, src := range map[string]string{
+		"a.go":    `jwt.NewWithClaims(jwt.SigningMethodHS256, claims)`,
+		"A.java":  `Algorithm.HMAC256(secret)`,
+		"a.rs":    `Header::new(Algorithm::HS256)`,
+		"A.cs":    `new SigningCredentials(key, SecurityAlgorithms.HmacSha256)`,
+		"a.php":   `use Lcobucci\JWT\Signer\Hmac\Sha256;`,
+		"a.c":     `jwt_set_alg(jwt, JWT_ALG_HS256, key, len);`,
+		"A.swift": `signers.use(.hs256(key: key))`,
+	} {
+		assertFindings(t, file, src)
+	}
+}
