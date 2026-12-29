@@ -25,7 +25,7 @@ issue first if you think a dependency is unavoidable.
 1. If none of the existing rules in `internal/finding/rules.go` fit, add a
    new one. Rule IDs are stable, so never reuse or renumber one.
 2. Add the pattern to the language file in `internal/source/` (or to
-   `internal/config` or `internal/keys`).
+   `internal/config`, `internal/terraform` or `internal/keys`).
 3. Add a test with at least one positive case and one look-alike that must
    not match.
 4. If the change affects `examples/legacy-service`, update

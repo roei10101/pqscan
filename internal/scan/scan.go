@@ -17,6 +17,7 @@ import (
 	"github.com/roei10101/pqscan/internal/finding"
 	"github.com/roei10101/pqscan/internal/keys"
 	"github.com/roei10101/pqscan/internal/source"
+	"github.com/roei10101/pqscan/internal/terraform"
 	"github.com/roei10101/pqscan/internal/textpos"
 	"github.com/roei10101/pqscan/internal/walk"
 )
@@ -47,7 +48,7 @@ func scansBinary(d Detector) bool {
 
 // DefaultDetectors returns the built-in detectors.
 func DefaultDetectors() []Detector {
-	return []Detector{source.Detector{}, config.Detector{}, keys.Detector{}}
+	return []Detector{source.Detector{}, config.Detector{}, terraform.Detector{}, keys.Detector{}}
 }
 
 // Options configures a scan.

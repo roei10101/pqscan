@@ -47,6 +47,7 @@ func TestRunAcrossDetectors(t *testing.T) {
 		"svc/main.go":       "package main\n\nvar k, _ = rsa.GenerateKey(rand.Reader, 4096)\n",
 		"deploy/nginx.conf": "ssl_ecdh_curve secp384r1;\n",
 		"app/hash.py":       "import hashlib\nh = hashlib.sha1(b'x')\n",
+		"infra/kms.tf":      "resource \"tls_private_key\" \"ca\" {\n  algorithm = \"RSA\"\n}\n",
 		"README.md":         "rsa.GenerateKey is mentioned in docs but not scanned\n",
 		"bin/tool.go":       "package main\x00rsa.GenerateKey(rand.Reader, 1024)",
 	})
@@ -54,12 +55,12 @@ func TestRunAcrossDetectors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "app/hash.py:2:PQC011\ndeploy/nginx.conf:1:PQC013\nsvc/main.go:3:PQC008\n"
+	want := "app/hash.py:2:PQC011\ndeploy/nginx.conf:1:PQC013\ninfra/kms.tf:2:PQC008\nsvc/main.go:3:PQC008\n"
 	if got := summary(res.Findings); got != want {
 		t.Errorf("findings:\n%s\nwant:\n%s", got, want)
 	}
-	if res.FilesScanned != 3 {
-		t.Errorf("FilesScanned = %d, want 3 (README unmatched, binary skipped)", res.FilesScanned)
+	if res.FilesScanned != 4 {
+		t.Errorf("FilesScanned = %d, want 4 (README unmatched, binary skipped)", res.FilesScanned)
 	}
 }
 
