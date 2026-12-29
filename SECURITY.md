@@ -2,11 +2,8 @@
 
 ## Supported versions
 
-pqscan is pre-1.0. Security fixes go into the latest release only.
-
-| Version | Supported |
-| --- | --- |
-| 0.1.x | Yes |
+pqscan is pre-1.0. Only the latest release and the `main` branch receive
+fixes.
 
 ## Reporting a vulnerability
 
