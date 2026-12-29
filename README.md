@@ -9,7 +9,8 @@ pqscan finds quantum-vulnerable cryptography in a codebase and tells you what
 to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
 JavaScript/TypeScript, Rust, C#, Ruby, PHP, Swift, C/C++ using OpenSSL) and the
 JSON Web Token algorithms in it, TLS configuration (nginx, Apache httpd,
-HAProxy, OpenSSL, `java.security`), OpenSSH configuration, certificates, PEM
+HAProxy, OpenSSL, `java.security`), OpenSSH configuration, Terraform
+(cloud KMS keys, certificates, load balancer policies), certificates, PEM
 keys and SSH keys. Every finding is mapped to the NIST post-quantum
 standards: ML-KEM
 ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) for key
@@ -243,6 +244,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | JSON Web Tokens | every source file above | JOSE algorithm names in quotes: `RS*`, `PS*`, `ES*`, `EdDSA`, `RSA-OAEP*`, `RSA1_5`, `ECDH-ES*`; the constants of golang-jwt, go-jose, jwx, python-jose, Nimbus, JJWT, Spring Security, Auth0 java-jwt, `jsonwebtoken` (Rust), Microsoft.IdentityModel, lcobucci/jwt, web-token, libjwt and JWTKit |
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
 | SSH config | `sshd_config`, `ssh_config`, `*.conf` in their `.d` directories, `.ssh/config` | `KexAlgorithms`, `Ciphers`, `MACs`, and SHA-1 or DSA in `HostKeyAlgorithms`, `PubkeyAcceptedAlgorithms`, `HostbasedAcceptedAlgorithms` and `CASignatureAlgorithms` |
+| Terraform | `*.tf`, `*.tofu` | `tls_private_key`; AWS KMS keys, ACM and private CA key algorithms, `ssl_policy` of load balancer listeners; Google Cloud KMS `version_template`; Azure Key Vault and Managed HSM keys and certificates |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys`, `*.jks`, `*.jceks`, `*.keystore`, `*.truststore`, `*.p12`, `*.pfx` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys, every certificate in JKS/JCEKS keystores (no password needed), unencrypted certificate and key bags in PKCS #12 files |
 
 ### Live TLS endpoints
@@ -294,7 +296,7 @@ never starts a login. OpenSSH still offers `hmac-sha1` by default, which is
 reported as PQC011.
 
 By default pqscan skips VCS metadata, dependency and build directories
-(`.git`, `node_modules`, `vendor`, `.venv`, `dist`, `build`, `target`, …),
+(`.git`, `node_modules`, `vendor`, `.venv`, `.terraform`, `dist`, `build`, `target`, …),
 binary files and files over 2 MiB. It does not follow symbolic links.
 
 ### Adopting pqscan with a baseline
@@ -325,8 +327,9 @@ say how many there were. For a complete inventory (CBOM), run without
  paths ────▶ │ walk       │ ─────────▶ │ scan (worker pool)            │
              │ skip dirs, │            │  ├─ source  regex over APIs   │
              │ excludes,  │            │  ├─ config  directive parser  │
-             │ size limit │            │  └─ keys    crypto/x509, SSH  │
-             └────────────┘            │ suppressions, min severity    │
+             │ size limit │            │  ├─ terraform  HCL blocks     │
+             └────────────┘            │  └─ keys    crypto/x509, SSH  │
+                                       │ suppressions, min severity    │
                                        └──────────────┬────────────────┘
                                                       │ findings (sorted)
                                        ┌──────────────▼────────────────┐
@@ -343,6 +346,9 @@ say how many there were. For a complete inventory (CBOM), run without
   `CurvePreferences` list, say).
 - `internal/config` extracts directive values and judges group and cipher
   lists.
+- `internal/terraform` reads the resource blocks of Terraform files, because
+  what an argument means depends on its block: `key_usage` decides whether an
+  elliptic-curve KMS key signs or agrees on secrets.
 - `internal/keys` parses key material with `crypto/x509` and small readers
   for the SSH wire format, Java keystores and PKCS #12 (`encoding/asn1`),
   so the binary stays free of third-party dependencies.
@@ -368,6 +374,9 @@ say how many there were. For a complete inventory (CBOM), run without
   and Go 1.24 already default to X25519MLKEM768, and pinning the defaults
   would make pqscan nag about configs that are already correct. An explicit
   list without a hybrid *is* flagged, because it switches that default off.
+- **A default that is not hybrid is flagged.** An AWS listener with `HTTPS` or
+  `TLS` and no `ssl_policy` gets `ELBSecurityPolicy-2016-08` from the API, so
+  leaving the argument out is reported like naming that policy.
 - **OpenSSH list prefixes are honoured.** `KexAlgorithms +...` and `^...` keep
   the defaults, so they are not flagged for lacking a hybrid; a full list
   without one is, and so is a `-...` list that removes all of them.
@@ -397,6 +406,10 @@ say how many there were. For a complete inventory (CBOM), run without
   `RSA-OAEP` in quotes only count directly after an `alg` or `algorithm` key.
   Algorithms set outside the code, in a JWKS or an identity provider, are not
   seen.
+- In Terraform only literal arguments of `resource` blocks are judged.
+  Variables, `dynamic` blocks, inputs passed to a module, `*.tfvars` and
+  `*.tf.json` are not resolved; an AWS certificate without a `key_algorithm` is
+  not reported either.
 - A renamed Rust import (`use rsa as r;`) is not seen.
 - PHP calls to `openssl_sign` without an algorithm sign with SHA-1, the
   default, but only an explicit `OPENSSL_ALGO_SHA1` is reported.

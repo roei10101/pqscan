@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Terraform and OpenTofu files (`*.tf`, `*.tofu`): `tls_private_key`, AWS KMS,
+  ACM and private CA keys, Google Cloud KMS algorithms, Azure Key Vault keys
+  and certificates, and AWS load balancer listeners whose TLS policy, named or
+  default, has no ML-KEM hybrid. `.terraform` directories are skipped.
 - JSON Web Token algorithms in every supported language: JOSE names such as
   `"RS256"` and `"ES256"`, and the constants of the common JWT libraries. A
   gate with `-fail-on medium` or stricter may trip after the update.
