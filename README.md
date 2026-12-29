@@ -59,7 +59,7 @@ Releases after 0.2.0 also ship prebuilt binaries for Linux, macOS and
 Windows (amd64 and arm64), with a `checksums.txt` to verify them:
 
 ```sh
-v=0.5.0
+v=0.6.0
 curl -sSLO "https://github.com/roei10101/pqscan/releases/download/v$v/pqscan_${v}_linux_amd64.tar.gz"
 curl -sSLO "https://github.com/roei10101/pqscan/releases/download/v$v/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
@@ -115,7 +115,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v7
-  - uses: roei10101/pqscan@v0.5.0
+  - uses: roei10101/pqscan@v0.6.0
     with:
       fail-on: high
 ```
@@ -126,7 +126,7 @@ steps:
 | `fail-on` | `none` | Fail the step on a finding at or above this severity |
 | `min-severity` | `info` | Leave out findings below this severity |
 | `exclude` | | Comma-separated globs to skip |
-| `baseline` | | JSON report of known findings to leave out; newer than v0.5.0 |
+| `baseline` | | JSON report of known findings to leave out |
 | `upload-sarif` | `true` | Upload the report to code scanning |
 | `sarif-file` | `pqscan.sarif` | Where to write the report |
 | `category` | `pqscan` | Code scanning category |
@@ -144,7 +144,7 @@ Without the action, install the CLI and run it directly:
 - uses: actions/setup-go@v7
   with:
     go-version: stable
-- run: go install github.com/roei10101/pqscan/cmd/pqscan@v0.5.0
+- run: go install github.com/roei10101/pqscan/cmd/pqscan@v0.6.0
 - run: pqscan -fail-on high .
 ```
 
