@@ -18,7 +18,7 @@ var DefaultSkipDirs = []string{
 	".git", ".hg", ".svn",
 	"node_modules", "vendor", "third_party",
 	".venv", "venv", "__pycache__", ".tox", ".mypy_cache",
-	"dist", "build", "target", "out", ".gradle", ".idea",
+	"dist", "build", "target", "out", ".gradle", ".idea", ".terraform",
 }
 
 // Options controls file discovery.

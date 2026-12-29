@@ -35,6 +35,7 @@ func TestFilesSkipsDependencyDirs(t *testing.T) {
 		"main.go":                 "package main",
 		"pkg/tls.go":              "package pkg",
 		"node_modules/lib/x.js":   "x",
+		".terraform/modules/k.tf": "x",
 		"vendor/golang.org/x.go":  "x",
 		".git/config":             "x",
 		"testdata/certs/leaf.pem": "x",
