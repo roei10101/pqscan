@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/roei10101/pqscan/internal/config"
 	"github.com/roei10101/pqscan/internal/finding"
 	"github.com/roei10101/pqscan/internal/textpos"
 )
@@ -200,8 +201,7 @@ func awsKey(name, what string, u use) check {
 // (The AWS console picks a post-quantum policy, Terraform does not.)
 const defaultELBPolicy = "ELBSecurityPolicy-2016-08"
 
-// listener checks the TLS policy of an AWS load balancer listener. Policies
-// with ML-KEM groups all have PQ in their name.
+// listener checks the TLS policy of an AWS load balancer listener.
 func listener(r *resource) (finding.Finding, attr, bool) {
 	at, set := r.attrs["ssl_policy"]
 	policy, message := at.value, "load balancer policy offers only classical key exchange groups"
@@ -212,12 +212,8 @@ func listener(r *resource) (finding.Finding, attr, bool) {
 		}
 		policy, message = defaultELBPolicy, "listener without ssl_policy gets a default that offers only classical key exchange groups"
 	}
-	if !strings.HasPrefix(policy, "ELBSecurityPolicy-") || strings.Contains(policy, "-PQ-") {
-		return finding.Finding{}, at, false
-	}
-	f := finding.New(finding.RuleTLSClassicalGroups, policy, message)
-	f.Recommendation = "Use a policy with ML-KEM hybrid groups, such as ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09."
-	return f, at, true
+	f, ok := config.CheckELBPolicy(policy, message)
+	return f, at, ok
 }
 
 // Cloud KMS algorithm names carry the key's use: RSA_SIGN_PSS_2048_SHA256,
