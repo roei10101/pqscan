@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Kubernetes manifests (`*.yaml`, `*.yml`): cert-manager certificates, TLS
+  groups and cipher suites of Traefik, Istio, Envoy Gateway and ingress-nginx,
+  AWS load balancer policies, and the configuration files, certificates and
+  keys inside ConfigMaps and Secrets. A gate with `-fail-on` may trip after the
+  update.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

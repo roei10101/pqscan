@@ -10,8 +10,8 @@ to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
 JavaScript/TypeScript, Rust, C#, Ruby, PHP, Swift, C/C++ using OpenSSL) and the
 JSON Web Token algorithms in it, TLS configuration (nginx, Apache httpd,
 HAProxy, OpenSSL, `java.security`), OpenSSH configuration, Terraform
-(cloud KMS keys, certificates, load balancer policies), certificates, PEM
-keys and SSH keys. Every finding is mapped to the NIST post-quantum
+(cloud KMS keys, certificates, load balancer policies), Kubernetes manifests,
+certificates, PEM keys and SSH keys. Every finding is mapped to the NIST post-quantum
 standards: ML-KEM
 ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) for key
 establishment, and ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final))
@@ -245,6 +245,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | TLS config | `*.conf`, `*.cnf`, `*.cfg`, `*.properties`, `java.security`, … | nginx `ssl_ecdh_curve`/`ssl_ciphers`, Apache `SSLOpenSSLConfCmd Curves`/`SSLCipherSuite`, HAProxy `curves`/`ciphers`, OpenSSL `Groups`/`CipherString`, `jdk.tls.namedGroups` |
 | SSH config | `sshd_config`, `ssh_config`, `*.conf` in their `.d` directories, `.ssh/config` | `KexAlgorithms`, `Ciphers`, `MACs`, and SHA-1 or DSA in `HostKeyAlgorithms`, `PubkeyAcceptedAlgorithms`, `HostbasedAcceptedAlgorithms` and `CASignatureAlgorithms` |
 | Terraform | `*.tf`, `*.tofu` | `tls_private_key`; AWS KMS keys, ACM and private CA key algorithms, `ssl_policy` of load balancer listeners; Google Cloud KMS `version_template`; Azure Key Vault and Managed HSM keys and certificates |
+| Kubernetes | `*.yaml`, `*.yml` | cert-manager `Certificate` keys; TLS groups and cipher suites of Traefik, Istio and Envoy Gateway objects; ingress-nginx settings and annotations; `ssl-policy` of AWS load balancers; configuration files, certificates and keys inside ConfigMaps and Secrets, base64 included |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys`, `*.jks`, `*.jceks`, `*.keystore`, `*.truststore`, `*.p12`, `*.pfx` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys, every certificate in JKS/JCEKS keystores (no password needed), unencrypted certificate and key bags in PKCS #12 files |
 
 ### Live TLS endpoints
@@ -328,6 +329,7 @@ say how many there were. For a complete inventory (CBOM), run without
              │ skip dirs, │            │  ├─ source  regex over APIs   │
              │ excludes,  │            │  ├─ config  directive parser  │
              │ size limit │            │  ├─ terraform  HCL blocks     │
+             │            │            │  ├─ kubernetes  YAML objects  │
              └────────────┘            │  └─ keys    crypto/x509, SSH  │
                                        │ suppressions, min severity    │
                                        └──────────────┬────────────────┘
@@ -349,6 +351,9 @@ say how many there were. For a complete inventory (CBOM), run without
 - `internal/terraform` reads the resource blocks of Terraform files, because
   what an argument means depends on its block: `key_usage` decides whether an
   elliptic-curve KMS key signs or agrees on secrets.
+- `internal/kubernetes` reads manifests with a small YAML reader of its own and
+  hands the files inside ConfigMaps and Secrets to `internal/config` and
+  `internal/keys`.
 - `internal/keys` parses key material with `crypto/x509` and small readers
   for the SSH wire format, Java keystores and PKCS #12 (`encoding/asn1`),
   so the binary stays free of third-party dependencies.
@@ -377,6 +382,9 @@ say how many there were. For a complete inventory (CBOM), run without
 - **A default that is not hybrid is flagged.** An AWS listener with `HTTPS` or
   `TLS` and no `ssl_policy` gets `ELBSecurityPolicy-2016-08` from the API, so
   leaving the argument out is reported like naming that policy.
+- **Secrets are read, not repeated.** A finding in the base64 data of a
+  Kubernetes Secret shows the entry's name instead of its line, so a report
+  uploaded to code scanning does not carry a private key.
 - **OpenSSH list prefixes are honoured.** `KexAlgorithms +...` and `^...` keep
   the defaults, so they are not flagged for lacking a hybrid; a full list
   without one is, and so is a `-...` list that removes all of them.
@@ -410,6 +418,11 @@ say how many there were. For a complete inventory (CBOM), run without
   Variables, `dynamic` blocks, inputs passed to a module, `*.tfvars` and
   `*.tf.json` are not resolved; an AWS certificate without a `key_algorithm` is
   not reported either.
+- Helm templates are not rendered. Literal values in them are judged; values
+  filled in by `{{ }}` and the `values.yaml` behind them are not. Objects inside
+  a `kind: List` and Kustomize patches without `apiVersion` are not read, and
+  controller defaults are only reported for cert-manager, whose default key is
+  RSA.
 - A renamed Rust import (`use rsa as r;`) is not seen.
 - PHP calls to `openssl_sign` without an algorithm sign with SHA-1, the
   default, but only an explicit `OPENSSL_ALGO_SHA1` is reported.
