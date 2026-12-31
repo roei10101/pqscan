@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/roei10101/pqscan/internal/cloudformation"
 	"github.com/roei10101/pqscan/internal/config"
 	"github.com/roei10101/pqscan/internal/finding"
 	"github.com/roei10101/pqscan/internal/keys"
@@ -49,7 +50,7 @@ func scansBinary(d Detector) bool {
 
 // DefaultDetectors returns the built-in detectors.
 func DefaultDetectors() []Detector {
-	return []Detector{source.Detector{}, config.Detector{}, terraform.Detector{}, kubernetes.Detector{}, keys.Detector{}}
+	return []Detector{source.Detector{}, config.Detector{}, terraform.Detector{}, kubernetes.Detector{}, cloudformation.Detector{}, keys.Detector{}}
 }
 
 // Options configures a scan.
