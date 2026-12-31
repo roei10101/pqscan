@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   AWS load balancer policies, and the configuration files, certificates and
   keys inside ConfigMaps and Secrets. A gate with `-fail-on` may trip after the
   update.
+- AWS CloudFormation templates in YAML and JSON, `cdk synth` output included:
+  KMS, ACM and private CA keys, EC2 key pairs, and load balancer listeners
+  whose TLS policy, named or default, has no ML-KEM hybrid.
 
 ## [0.6.0] - 2026-12-29
 

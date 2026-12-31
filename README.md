@@ -10,9 +10,9 @@ to replace it with. It reads source code (Go, Python, Java/Kotlin/Scala,
 JavaScript/TypeScript, Rust, C#, Ruby, PHP, Swift, C/C++ using OpenSSL) and the
 JSON Web Token algorithms in it, TLS configuration (nginx, Apache httpd,
 HAProxy, OpenSSL, `java.security`), OpenSSH configuration, Terraform
-(cloud KMS keys, certificates, load balancer policies), Kubernetes manifests,
-certificates, PEM keys and SSH keys. Every finding is mapped to the NIST post-quantum
-standards: ML-KEM
+and AWS CloudFormation (cloud KMS keys, certificates, load balancer policies),
+Kubernetes manifests, certificates, PEM keys and SSH keys. Every finding is
+mapped to the NIST post-quantum standards: ML-KEM
 ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) for key
 establishment, and ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final))
 or SLH-DSA ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)) for
@@ -246,6 +246,7 @@ that work on classical computers today (small moduli, MD5/SHA-1, DES/RC4) are
 | SSH config | `sshd_config`, `ssh_config`, `*.conf` in their `.d` directories, `.ssh/config` | `KexAlgorithms`, `Ciphers`, `MACs`, and SHA-1 or DSA in `HostKeyAlgorithms`, `PubkeyAcceptedAlgorithms`, `HostbasedAcceptedAlgorithms` and `CASignatureAlgorithms` |
 | Terraform | `*.tf`, `*.tofu` | `tls_private_key`; AWS KMS keys, ACM and private CA key algorithms, `ssl_policy` of load balancer listeners; Google Cloud KMS `version_template`; Azure Key Vault and Managed HSM keys and certificates |
 | Kubernetes | `*.yaml`, `*.yml` | cert-manager `Certificate` keys; TLS groups and cipher suites of Traefik, Istio and Envoy Gateway objects; ingress-nginx settings and annotations; `ssl-policy` of AWS load balancers; configuration files, certificates and keys inside ConfigMaps and Secrets, base64 included |
+| CloudFormation | `*.yaml`, `*.yml`, `*.json`, `*.template` | Templates in YAML or JSON, including what `cdk synth` writes: KMS keys, ACM and private CA key algorithms, EC2 key pairs, `SslPolicy` of load balancer listeners |
 | Keys | `*.pem`, `*.crt`, `*.cer`, `*.der`, `*.key`, `*.pub`, `authorized_keys`, `*.jks`, `*.jceks`, `*.keystore`, `*.truststore`, `*.p12`, `*.pfx` | X.509 certificates and PKCS #1/#8/SEC 1 keys in PEM or DER, OpenSSH private keys (public half only, so encrypted keys work too), SSH public keys, every certificate in JKS/JCEKS keystores (no password needed), unencrypted certificate and key bags in PKCS #12 files |
 
 ### Live TLS endpoints
@@ -330,7 +331,8 @@ say how many there were. For a complete inventory (CBOM), run without
              │ excludes,  │            │  ├─ config  directive parser  │
              │ size limit │            │  ├─ terraform  HCL blocks     │
              │            │            │  ├─ kubernetes  YAML objects  │
-             └────────────┘            │  └─ keys    crypto/x509, SSH  │
+             └────────────┘            │  ├─ cloudformation  resources │
+                                       │  └─ keys    crypto/x509, SSH  │
                                        │ suppressions, min severity    │
                                        └──────────────┬────────────────┘
                                                       │ findings (sorted)
@@ -351,6 +353,8 @@ say how many there were. For a complete inventory (CBOM), run without
 - `internal/terraform` reads the resource blocks of Terraform files, because
   what an argument means depends on its block: `key_usage` decides whether an
   elliptic-curve KMS key signs or agrees on secrets.
+- `internal/cloudformation` does the same for the `Resources` of a template.
+  Both leave the judgement of AWS key types to `internal/cloudkey`.
 - `internal/kubernetes` reads manifests with the small YAML reader in
   `internal/yaml` and hands the files inside ConfigMaps and Secrets to
   `internal/config` and `internal/keys`.
@@ -380,8 +384,9 @@ say how many there were. For a complete inventory (CBOM), run without
   would make pqscan nag about configs that are already correct. An explicit
   list without a hybrid *is* flagged, because it switches that default off.
 - **A default that is not hybrid is flagged.** An AWS listener with `HTTPS` or
-  `TLS` and no `ssl_policy` gets `ELBSecurityPolicy-2016-08` from the API, so
-  leaving the argument out is reported like naming that policy.
+  `TLS` and no policy in Terraform or CloudFormation gets
+  `ELBSecurityPolicy-2016-08` from the API, so leaving it out is reported like
+  naming that policy.
 - **Secrets are read, not repeated.** A finding in the base64 data of a
   Kubernetes Secret shows the entry's name instead of its line, so a report
   uploaded to code scanning does not carry a private key.
@@ -418,6 +423,10 @@ say how many there were. For a complete inventory (CBOM), run without
   Variables, `dynamic` blocks, inputs passed to a module, `*.tfvars` and
   `*.tf.json` are not resolved; an AWS certificate without a `key_algorithm` is
   not reported either.
+- In CloudFormation, too, only literal properties are judged. `Ref`, `Fn::If`
+  and other functions, parameter defaults, and resources that a macro or
+  `Fn::ForEach` generates are not resolved. JSON has no comments to put
+  `pqscan:ignore` in; use a baseline or `-exclude` there.
 - Helm templates are not rendered. Literal values in them are judged; values
   filled in by `{{ }}` and the `values.yaml` behind them are not. Objects inside
   a `kind: List` and Kustomize patches without `apiVersion` are not read, and
