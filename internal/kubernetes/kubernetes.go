@@ -18,6 +18,7 @@ import (
 	"github.com/roei10101/pqscan/internal/finding"
 	"github.com/roei10101/pqscan/internal/keys"
 	"github.com/roei10101/pqscan/internal/textpos"
+	"github.com/roei10101/pqscan/internal/yaml"
 )
 
 // Detector scans Kubernetes manifests.
@@ -41,21 +42,21 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 		return nil
 	}
 	var out []finding.Finding
-	for _, doc := range parse(src) {
-		if _, ok := doc.get("apiVersion"); !ok {
+	for _, doc := range yaml.Parse(src) {
+		if _, ok := doc.Get("apiVersion"); !ok {
 			continue
 		}
-		kind, _ := doc.get("kind")
+		kind, _ := doc.Get("kind")
 		out = append(out, annotations(doc)...)
-		switch kind.value {
+		switch kind.Value {
 		case "Certificate":
 			out = append(out, certificate(doc)...)
 		case "LoadBalancerConfiguration", "IngressClassParams":
 			out = append(out, sslPolicies(doc)...)
 		case "ConfigMap", "Secret":
-			out = append(out, data(doc, kind.value)...)
+			out = append(out, data(doc, kind.Value)...)
 		default:
-			out = append(out, tlsLists(doc, tlsKinds[kind.value])...)
+			out = append(out, tlsLists(doc, tlsKinds[kind.Value])...)
 		}
 	}
 	if len(out) == 0 {
@@ -73,9 +74,9 @@ func (Detector) Scan(display string, content []byte) []finding.Finding {
 }
 
 // place puts findings at the value of e.
-func place(e entry, fs ...finding.Finding) []finding.Finding {
+func place(e yaml.Entry, fs ...finding.Finding) []finding.Finding {
 	for i := range fs {
-		fs[i].Line, fs[i].Column = e.line, e.column
+		fs[i].Line, fs[i].Column = e.Line, e.Column
 	}
 	return fs
 }
@@ -83,24 +84,24 @@ func place(e entry, fs ...finding.Finding) []finding.Finding {
 // certificate checks the key that cert-manager creates for a Certificate.
 // Its default is RSA. Default sizes differ between cert-manager versions, so
 // a size is only named when the manifest sets it.
-func certificate(doc document) []finding.Finding {
+func certificate(doc yaml.Document) []finding.Finding {
 	const what = "cert-manager Certificate"
-	api, _ := doc.get("apiVersion")
-	if !strings.HasPrefix(api.value, "cert-manager.io/") {
+	api, _ := doc.Get("apiVersion")
+	if !strings.HasPrefix(api.Value, "cert-manager.io/") {
 		return nil // Knative and others have a Certificate too
 	}
-	size, sized := doc.get("spec.privateKey.size")
-	bits, _ := strconv.Atoi(size.value)
+	size, sized := doc.Get("spec.privateKey.size")
+	bits, _ := strconv.Atoi(size.Value)
 
-	at, set := doc.get("spec.privateKey.algorithm")
+	at, set := doc.Get("spec.privateKey.algorithm")
 	if !set {
-		at, _ = doc.get("kind")
+		at, _ = doc.Get("kind")
 		if sized {
 			at = size
 		}
 		return place(at, rsaKey(bits, what+" without an algorithm gets"))
 	}
-	switch at.value {
+	switch at.Value {
 	case "RSA":
 		return place(at, rsaKey(bits, what+" asks for"))
 	case "ECDSA":
@@ -151,24 +152,24 @@ var (
 
 // tlsLists judges the lists of groups and cipher suites. Items of one list
 // follow each other in the document under the same path.
-func tlsLists(doc document, k tlsKind) []finding.Finding {
+func tlsLists(doc yaml.Document, k tlsKind) []finding.Finding {
 	if k.product == "" {
 		return nil
 	}
 	var out []finding.Finding
 	for i := 0; i < len(doc); {
 		end := i + 1
-		for end < len(doc) && doc[end].path() == doc[i].path() {
+		for end < len(doc) && doc[end].Path() == doc[i].Path() {
 			end++
 		}
 		items := doc[i:end]
 		i = end
-		name := k.product + " " + items[0].key
+		name := k.product + " " + items[0].Key
 		switch {
-		case !strings.HasPrefix(items[0].parent, "spec"):
-		case items[0].key == k.groups:
+		case !strings.HasPrefix(items[0].Parent, "spec"):
+		case items[0].Key == k.groups:
 			out = append(out, groupList(name, items)...)
-		case items[0].key == k.ciphers:
+		case items[0].Key == k.ciphers:
 			out = append(out, cipherList(name, items)...)
 		}
 	}
@@ -177,24 +178,24 @@ func tlsLists(doc document, k tlsKind) []finding.Finding {
 
 // groupList judges a list as a whole, since one hybrid is enough. A list with
 // a value that is not a literal is left alone: that value may be the hybrid.
-func groupList(name string, items []entry) []finding.Finding {
+func groupList(name string, items []yaml.Entry) []finding.Finding {
 	var groups []string
 	for _, e := range items {
-		if e.value == "" {
+		if e.Value == "" {
 			return nil
 		}
-		groups = append(groups, e.value)
+		groups = append(groups, e.Value)
 	}
 	return place(items[0], config.CheckGroups(name, strings.Join(groups, ":"))...)
 }
 
 // cipherList reports each problem once, at the first suite that has it.
-func cipherList(name string, items []entry) []finding.Finding {
+func cipherList(name string, items []yaml.Entry) []finding.Finding {
 	var suites []string
-	first := make(map[string]entry)
+	first := make(map[string]yaml.Entry)
 	for _, e := range items {
-		suites = append(suites, e.value)
-		for _, f := range config.CheckCiphers(name, e.value) {
+		suites = append(suites, e.Value)
+		for _, f := range config.CheckCiphers(name, e.Value) {
 			if _, ok := first[f.RuleID]; !ok {
 				first[f.RuleID] = e
 			}
@@ -210,13 +211,13 @@ func cipherList(name string, items []entry) []finding.Finding {
 const elbMessage = "load balancer policy offers only classical key exchange groups"
 
 // sslPolicies checks the objects that configure AWS load balancers.
-func sslPolicies(doc document) []finding.Finding {
+func sslPolicies(doc yaml.Document) []finding.Finding {
 	var out []finding.Finding
 	for _, e := range doc {
-		if e.key != "sslPolicy" {
+		if e.Key != "sslPolicy" {
 			continue
 		}
-		if f, ok := config.CheckELBPolicy(e.value, elbMessage); ok {
+		if f, ok := config.CheckELBPolicy(e.Value, elbMessage); ok {
 			out = append(out, place(e, f)...)
 		}
 	}
@@ -225,22 +226,22 @@ func sslPolicies(doc document) []finding.Finding {
 
 // annotations checks the TLS settings that Ingresses and Services carry as
 // annotations.
-func annotations(doc document) []finding.Finding {
+func annotations(doc yaml.Document) []finding.Finding {
 	var out []finding.Finding
 	for _, e := range doc {
-		if e.parent != "metadata.annotations" {
+		if e.Parent != "metadata.annotations" {
 			continue
 		}
-		switch e.key {
+		switch e.Key {
 		case "alb.ingress.kubernetes.io/ssl-policy",
 			"service.beta.kubernetes.io/aws-load-balancer-ssl-negotiation-policy":
-			if f, ok := config.CheckELBPolicy(e.value, elbMessage); ok {
+			if f, ok := config.CheckELBPolicy(e.Value, elbMessage); ok {
 				out = append(out, place(e, f)...)
 			}
 		case "nginx.ingress.kubernetes.io/ssl-ciphers",
 			"nginx.ingress.kubernetes.io/proxy-ssl-ciphers":
-			_, name, _ := strings.Cut(e.key, "/")
-			out = append(out, place(e, config.CheckCiphers("ingress-nginx "+name, e.value)...)...)
+			_, name, _ := strings.Cut(e.Key, "/")
+			out = append(out, place(e, config.CheckCiphers("ingress-nginx "+name, e.Value)...)...)
 		}
 	}
 	return out
@@ -248,22 +249,22 @@ func annotations(doc document) []finding.Finding {
 
 // data checks what a ConfigMap or Secret holds: the global settings of
 // ingress-nginx, configuration files, certificates and keys.
-func data(doc document, kind string) []finding.Finding {
+func data(doc yaml.Document, kind string) []finding.Finding {
 	var out []finding.Finding
 	for _, e := range doc {
 		switch {
-		case e.parent == "data" && kind == "ConfigMap":
-			switch e.key {
+		case e.Parent == "data" && kind == "ConfigMap":
+			switch e.Key {
 			case "ssl-ecdh-curve":
-				out = append(out, place(e, config.CheckGroups("ingress-nginx "+e.key, e.value)...)...)
+				out = append(out, place(e, config.CheckGroups("ingress-nginx "+e.Key, e.Value)...)...)
 			case "ssl-ciphers", "proxy-ssl-ciphers":
-				out = append(out, place(e, config.CheckCiphers("ingress-nginx "+e.key, e.value)...)...)
+				out = append(out, place(e, config.CheckCiphers("ingress-nginx "+e.Key, e.Value)...)...)
 			default:
 				out = append(out, file(e)...)
 			}
-		case e.parent == "stringData" && kind == "Secret":
+		case e.Parent == "stringData" && kind == "Secret":
 			out = append(out, file(e)...)
-		case e.parent == "data", e.parent == "binaryData":
+		case e.Parent == "data", e.Parent == "binaryData":
 			out = append(out, encoded(e)...)
 		}
 	}
@@ -272,21 +273,21 @@ func data(doc document, kind string) []finding.Finding {
 
 // file scans a file embedded as a literal block. The key is its name.
 // Findings are moved to their place in the manifest.
-func file(e entry) []finding.Finding {
-	if !e.block {
+func file(e yaml.Entry) []finding.Finding {
+	if !e.Block {
 		return nil
 	}
-	content := []byte(e.value)
+	content := []byte(e.Value)
 	var fs []finding.Finding
-	if (config.Detector{}).Match(e.key) {
-		fs = config.Detector{}.Scan(e.key, content)
+	if (config.Detector{}).Match(e.Key) {
+		fs = config.Detector{}.Scan(e.Key, content)
 	}
-	if holdsKeys(e.key, content) {
-		fs = append(fs, keys.Detector{}.Scan(e.key, content)...)
+	if holdsKeys(e.Key, content) {
+		fs = append(fs, keys.Detector{}.Scan(e.Key, content)...)
 	}
 	for i := range fs {
-		fs[i].Line += e.line - 1
-		fs[i].Column += e.column - 1
+		fs[i].Line += e.Line - 1
+		fs[i].Column += e.Column - 1
 	}
 	return fs
 }
@@ -294,14 +295,14 @@ func file(e entry) []finding.Finding {
 // encoded scans certificates and keys in base64. Line numbers inside the
 // encoded file mean nothing to a reader, so findings point at the value. The
 // snippet is the key's name, because the line itself may be a private key.
-func encoded(e entry) []finding.Finding {
-	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(e.value), ""))
-	if err != nil || !holdsKeys(e.key, raw) {
+func encoded(e yaml.Entry) []finding.Finding {
+	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(e.Value), ""))
+	if err != nil || !holdsKeys(e.Key, raw) {
 		return nil
 	}
-	fs := place(e, keys.Detector{}.Scan(e.key, raw)...)
+	fs := place(e, keys.Detector{}.Scan(e.Key, raw)...)
 	for i := range fs {
-		fs[i].Snippet = e.key
+		fs[i].Snippet = e.Key
 	}
 	return fs
 }

@@ -1,4 +1,4 @@
-package kubernetes
+package yaml
 
 import (
 	"fmt"
@@ -7,10 +7,10 @@ import (
 )
 
 // dump writes a document as "path=value@line:column" lines.
-func dump(d document) string {
+func dump(d Document) string {
 	var b strings.Builder
 	for _, e := range d {
-		fmt.Fprintf(&b, "%s=%s@%d:%d\n", e.path(), strings.ReplaceAll(e.value, "\n", "|"), e.line, e.column)
+		fmt.Fprintf(&b, "%s=%s@%d:%d\n", e.Path(), strings.ReplaceAll(e.Value, "\n", "|"), e.Line, e.Column)
 	}
 	return b.String()
 }
@@ -45,9 +45,9 @@ func TestParse(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			docs := parse(tt.src)
+			docs := Parse(tt.src)
 			if len(docs) != 1 {
-				t.Fatalf("got %d documents, want 1", len(docs))
+				t.Fatalf("got %d Documents, want 1", len(docs))
 			}
 			if got, want := dump(docs[0]), strings.Join(tt.want, "\n")+"\n"; got != want {
 				t.Errorf("got:\n%swant:\n%s", got, want)
@@ -57,7 +57,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestParseDocuments(t *testing.T) {
-	docs := parse("---\na: 1\n---\n# nothing\n---\nb: |\n  --- kept\n--- # next\nc: 3\n")
+	docs := Parse("---\na: 1\n---\n# nothing\n---\nb: |\n  --- kept\n--- # next\nc: 3\n")
 	var got []string
 	for _, d := range docs {
 		got = append(got, strings.TrimSpace(dump(d)))
@@ -75,9 +75,9 @@ func FuzzParse(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, src string) {
 		lines := strings.Split(src, "\n")
-		for _, d := range parse(src) {
+		for _, d := range Parse(src) {
 			for _, e := range d {
-				if e.line < 1 || e.line > len(lines) || e.column < 1 || e.column > len(lines[e.line-1])+1 {
+				if e.Line < 1 || e.Line > len(lines) || e.Column < 1 || e.Column > len(lines[e.Line-1])+1 {
 					t.Fatalf("%+v is outside the source %q", e, src)
 				}
 			}

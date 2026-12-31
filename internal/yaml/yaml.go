@@ -1,42 +1,45 @@
-package kubernetes
+// Package yaml reads the part of YAML that infrastructure files are written
+// in, and remembers where each value stands.
+package yaml
 
 import "strings"
 
-// entry is one scalar in a manifest: the value of a key, or one item of a
+// Entry is one scalar in a document: the value of a key, or one item of a
 // list of scalars.
-type entry struct {
-	// parent joins the keys above this one with dots. List positions are left
+type Entry struct {
+	// Parent joins the keys above this one with dots. List positions are left
 	// out, so every item of spec.servers shares a parent.
-	parent string
-	key    string
-	// value is the literal value. It is empty when the value is not a literal:
+	Parent string
+	Key    string
+	// Value is the literal value. It is empty when the value is not a literal:
 	// an alias, a template expression, a flow mapping or a string with escapes.
-	value string
-	// line and column locate the value, counted from 1.
-	line, column int
-	// block is set for a literal block scalar ("key: |"). Its lines start at
-	// line and are stripped of column-1 characters of indentation.
-	block bool
+	Value string
+	// Line and Column locate the value, counted from 1.
+	Line, Column int
+	// Block is set for a literal block scalar ("key: |"). Its lines start at
+	// Line and are stripped of Column-1 characters of indentation.
+	Block bool
 }
 
-func (e entry) path() string {
-	if e.parent == "" {
-		return e.key
+// Path returns the keys that lead to the value, joined with dots.
+func (e Entry) Path() string {
+	if e.Parent == "" {
+		return e.Key
 	}
-	return e.parent + "." + e.key
+	return e.Parent + "." + e.Key
 }
 
-// document is one YAML document, in file order.
-type document []entry
+// Document is one YAML document, in file order.
+type Document []Entry
 
-// get returns the first entry at path.
-func (d document) get(path string) (entry, bool) {
+// Get returns the first entry at path.
+func (d Document) Get(path string) (Entry, bool) {
 	for _, e := range d {
-		if e.path() == path {
+		if e.Path() == path {
 			return e, true
 		}
 	}
-	return entry{}, false
+	return Entry{}, false
 }
 
 // frame is an open mapping key and the column it starts in.
@@ -45,18 +48,19 @@ type frame struct {
 	key    string
 }
 
-// parser reads the part of YAML that manifests are written in: block
-// mappings and lists, one-line scalars, literal blocks and flow lists. It
-// never fails. What it does not understand yields no entry or an entry
-// without a value, so a Helm template is read as far as its literals go.
+// parser reads block mappings and lists, one-line scalars, literal blocks and
+// flow lists. It never fails. What it does not understand yields no entry or
+// an entry without a value, so a Helm template is read as far as its literals
+// go.
 type parser struct {
 	lines []string
 	stack []frame
-	doc   document
-	docs  []document
+	doc   Document
+	docs  []Document
 }
 
-func parse(src string) []document {
+// Parse returns the documents in src that hold at least one value.
+func Parse(src string) []Document {
 	p := &parser{lines: strings.Split(src, "\n")}
 	for i := range p.lines {
 		p.lines[i] = strings.TrimSuffix(p.lines[i], "\r")
@@ -134,9 +138,9 @@ func (p *parser) add(i, at int, value string, block bool) {
 		keys[j] = f.key
 	}
 	last := len(keys) - 1
-	p.doc = append(p.doc, entry{
-		parent: strings.Join(keys[:last], "."), key: keys[last],
-		value: value, line: i + 1, column: at + 1, block: block,
+	p.doc = append(p.doc, Entry{
+		Parent: strings.Join(keys[:last], "."), Key: keys[last],
+		Value: value, Line: i + 1, Column: at + 1, Block: block,
 	})
 }
 

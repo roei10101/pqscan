@@ -351,9 +351,9 @@ say how many there were. For a complete inventory (CBOM), run without
 - `internal/terraform` reads the resource blocks of Terraform files, because
   what an argument means depends on its block: `key_usage` decides whether an
   elliptic-curve KMS key signs or agrees on secrets.
-- `internal/kubernetes` reads manifests with a small YAML reader of its own and
-  hands the files inside ConfigMaps and Secrets to `internal/config` and
-  `internal/keys`.
+- `internal/kubernetes` reads manifests with the small YAML reader in
+  `internal/yaml` and hands the files inside ConfigMaps and Secrets to
+  `internal/config` and `internal/keys`.
 - `internal/keys` parses key material with `crypto/x509` and small readers
   for the SSH wire format, Java keystores and PKCS #12 (`encoding/asn1`),
   so the binary stays free of third-party dependencies.
