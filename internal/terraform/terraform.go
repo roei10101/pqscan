@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/roei10101/pqscan/internal/cloudkey"
 	"github.com/roei10101/pqscan/internal/config"
 	"github.com/roei10101/pqscan/internal/finding"
 	"github.com/roei10101/pqscan/internal/textpos"
@@ -65,68 +66,14 @@ var checks = map[string]check{
 	"tls_private_key":                  tlsPrivateKey,
 	"aws_kms_key":                      kmsKey("customer_master_key_spec"),
 	"aws_kms_external_key":             kmsKey("key_spec"),
-	"aws_acm_certificate":              awsKey("key_algorithm", "ACM certificate", anyUse),
-	"aws_acmpca_certificate_authority": awsKey("certificate_authority_configuration.key_algorithm", "AWS private CA", signs),
+	"aws_acm_certificate":              awsKey("key_algorithm", "ACM certificate", cloudkey.AnyUse),
+	"aws_acmpca_certificate_authority": awsKey("certificate_authority_configuration.key_algorithm", "AWS private CA", cloudkey.Signs),
 	"aws_lb_listener":                  listener,
 	"aws_alb_listener":                 listener,
 	"google_kms_crypto_key":            googleKey("version_template.algorithm"),
 	"azurerm_key_vault_key":            azureKey("", "Key Vault key"),
 	"azurerm_key_vault_certificate":    azureKey("certificate_policy.key_properties.", "Key Vault certificate"),
 	"azurerm_key_vault_managed_hardware_security_module_key": azureKey("", "Managed HSM key"),
-}
-
-// use is what a key is for, as far as the configuration tells.
-type use int
-
-const (
-	anyUse use = iota
-	signs
-	encrypts // RSA encryption or key wrapping
-	agrees   // Diffie-Hellman
-)
-
-var curves = map[string]string{
-	"P224": "P-224", "P256": "P-256", "P384": "P-384", "P521": "P-521",
-	"PRIME256V1": "P-256", "SECP384R1": "P-384", "SECP521R1": "P-521",
-	"P256K": "secp256k1", "P256K1": "secp256k1", "SECP256K1": "secp256k1",
-}
-
-// ecKey classifies an elliptic-curve key. curve is the provider's spelling.
-func ecKey(curve, what string, u use) finding.Finding {
-	name, ok := curves[strings.ToUpper(strings.ReplaceAll(curve, "-", ""))]
-	if !ok {
-		name = curve
-	}
-	switch u {
-	case signs:
-		return finding.New(finding.RuleECDSA, "ECDSA "+name, what+" signs with ECDSA over "+name)
-	case agrees:
-		return finding.New(finding.RuleECDH, "ECDH "+name, what+" agrees on secrets with ECDH over "+name)
-	default:
-		return finding.New(finding.RuleECKey, "EC "+name, what+" uses an elliptic-curve "+name+" key")
-	}
-}
-
-func ed25519Key(what string) finding.Finding {
-	return finding.New(finding.RuleEdDSA, "Ed25519", what+" uses an Ed25519 key")
-}
-
-// rsaKey classifies an RSA key. bits is 0 when the size is not a literal.
-func rsaKey(bits int, what string, u use) finding.Finding {
-	algo := "RSA"
-	if bits > 0 {
-		algo += "-" + strconv.Itoa(bits)
-	}
-	switch {
-	case bits > 0 && bits < 2048:
-		return finding.New(finding.RuleWeakKeySize, algo, what+" uses a "+strconv.Itoa(bits)+"-bit RSA key, below the 2048-bit minimum")
-	case u == signs:
-		return finding.New(finding.RuleRSASignature, algo, what+" signs with "+algo)
-	case u == encrypts:
-		return finding.New(finding.RuleRSAKeyTransport, algo, what+" encrypts with "+algo)
-	default:
-		return finding.New(finding.RuleRSAKey, algo, what+" uses an "+algo+" key")
-	}
 }
 
 // valueOr returns the literal value of an argument, or def when the argument
@@ -144,15 +91,15 @@ func tlsPrivateKey(r *resource) (finding.Finding, attr, bool) {
 	switch at.value {
 	case "RSA":
 		bits, _ := strconv.Atoi(r.valueOr("rsa_bits", "2048"))
-		return rsaKey(bits, what, anyUse), at, true
+		return cloudkey.RSA(bits, what, cloudkey.AnyUse), at, true
 	case "ECDSA":
 		curve := r.valueOr("ecdsa_curve", "P224")
 		if curve == "" {
 			return finding.New(finding.RuleECKey, "EC", what+" uses an elliptic-curve key"), at, true
 		}
-		return ecKey(curve, what, anyUse), at, true
+		return cloudkey.EC(curve, what, cloudkey.AnyUse), at, true
 	case "ED25519":
-		return ed25519Key(what), at, true
+		return cloudkey.Ed25519(what), at, true
 	}
 	return finding.Finding{}, at, false
 }
@@ -160,46 +107,19 @@ func tlsPrivateKey(r *resource) (finding.Finding, attr, bool) {
 // kmsKey checks an AWS KMS key whose key spec is in the argument spec.
 func kmsKey(spec string) check {
 	return func(r *resource) (finding.Finding, attr, bool) {
-		u := anyUse
-		switch r.valueOr("key_usage", "ENCRYPT_DECRYPT") {
-		case "ENCRYPT_DECRYPT":
-			u = encrypts
-		case "SIGN_VERIFY":
-			u = signs
-		case "KEY_AGREEMENT":
-			u = agrees
-		}
+		u := cloudkey.KMSUse(r.valueOr("key_usage", "ENCRYPT_DECRYPT"))
 		return awsKey(spec, "AWS KMS key", u)(r)
 	}
 }
 
-// AWS names key types alike across services, as RSA_2048 or as ECC_NIST_P256
-// (KMS) and EC_prime256v1 (certificates).
-var (
-	awsRSA = regexp.MustCompile(`^RSA_(\d+)$`)
-	awsEC  = regexp.MustCompile(`^(?:ECC_NIST_|ECC_SECG_|EC_)(\w+)$`)
-)
-
-func awsKey(name, what string, u use) check {
+// awsKey checks an argument that names a key type the way AWS does.
+func awsKey(name, what string, u cloudkey.Use) check {
 	return func(r *resource) (finding.Finding, attr, bool) {
 		at := r.attrs[name]
-		if m := awsRSA.FindStringSubmatch(at.value); m != nil {
-			bits, _ := strconv.Atoi(m[1])
-			return rsaKey(bits, what, u), at, true
-		}
-		if m := awsEC.FindStringSubmatch(at.value); m != nil {
-			if m[1] == "EDWARDS25519" {
-				return ed25519Key(what), at, true
-			}
-			return ecKey(m[1], what, u), at, true
-		}
-		return finding.Finding{}, at, false
+		f, ok := cloudkey.AWS(at.value, what, u)
+		return f, at, ok
 	}
 }
-
-// defaultELBPolicy is what the API uses for a listener without ssl_policy.
-// (The AWS console picks a post-quantum policy, Terraform does not.)
-const defaultELBPolicy = "ELBSecurityPolicy-2016-08"
 
 // listener checks the TLS policy of an AWS load balancer listener.
 func listener(r *resource) (finding.Finding, attr, bool) {
@@ -210,7 +130,7 @@ func listener(r *resource) (finding.Finding, attr, bool) {
 		if at.value != "HTTPS" && at.value != "TLS" {
 			return finding.Finding{}, at, false
 		}
-		policy, message = defaultELBPolicy, "listener without ssl_policy gets a default that offers only classical key exchange groups"
+		policy, message = config.DefaultELBPolicy, "listener without ssl_policy gets a default that offers only classical key exchange groups"
 	}
 	f, ok := config.CheckELBPolicy(policy, message)
 	return f, at, ok
@@ -229,20 +149,20 @@ func googleKey(name string) check {
 		at := r.attrs[name]
 		if m := googleRSA.FindStringSubmatch(at.value); m != nil {
 			bits, _ := strconv.Atoi(m[2])
-			u := signs
+			u := cloudkey.Signs
 			if m[1] == "DECRYPT" {
-				u = encrypts
+				u = cloudkey.Encrypts
 			}
-			return rsaKey(bits, what, u), at, true
+			return cloudkey.RSA(bits, what, u), at, true
 		}
 		if m := googleEC.FindStringSubmatch(at.value); m != nil {
 			switch {
 			case m[2] == "ED25519":
-				return ed25519Key(what), at, true
+				return cloudkey.Ed25519(what), at, true
 			case m[1] == "KEM_ECDH":
-				return ecKey(m[2], what, agrees), at, true
+				return cloudkey.EC(m[2], what, cloudkey.Agrees), at, true
 			}
-			return ecKey(m[2], what, signs), at, true
+			return cloudkey.EC(m[2], what, cloudkey.Signs), at, true
 		}
 		return finding.Finding{}, at, false
 	}
@@ -257,7 +177,7 @@ func azureKey(prefix, what string) check {
 		switch strings.TrimSuffix(at.value, "-HSM") {
 		case "RSA":
 			bits, _ := strconv.Atoi(r.valueOr(prefix+"key_size", ""))
-			return rsaKey(bits, what, anyUse), at, true
+			return cloudkey.RSA(bits, what, cloudkey.AnyUse), at, true
 		case "EC":
 			def := "P-256"
 			if prefix != "" {
@@ -267,7 +187,7 @@ func azureKey(prefix, what string) check {
 			if curve == "" {
 				return finding.New(finding.RuleECKey, "EC", what+" uses an elliptic-curve key"), at, true
 			}
-			return ecKey(curve, what, anyUse), at, true
+			return cloudkey.EC(curve, what, cloudkey.AnyUse), at, true
 		}
 		return finding.Finding{}, at, false
 	}
